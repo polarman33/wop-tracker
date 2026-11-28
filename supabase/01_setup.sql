@@ -1,4 +1,4 @@
--- WOP TRACKER database: sales, payments, people and stock.
+-- WOP TRACKER database: sales, payments, people, stock and profits.
 -- Run once: Supabase > SQL Editor > New query > paste all of this > Run. Safe to run again.
 --
 -- What it tracks: who bought what from you, for how much, what they've paid, and what they still owe.
@@ -8,6 +8,9 @@
 --   payments    money received for a sale (paid up front, or later, in one go or bit by bit)
 --   products    your stock: name, type (22k, Cart...), price, how many you have. Selling an item picked from Stock
 --               takes it off the count; editing or deleting that sale puts it back.
+--               Each product can also have a cost (what you pay for one), so the app can show your profit.
+-- Profit: every item sold from Stock remembers the cost at the time of the sale, so changing a cost later doesn't
+-- rewrite old profits (except sales made before any cost was entered: those take the first cost you enter).
 -- A sale's total = sum of (how many x price each). Owed = total - payments. A sale can never be paid more than its total.
 --
 -- Who can see the data: only people listed in "members" (you, Omar and Akbar). Anyone else, even with a login,
@@ -56,6 +59,8 @@ create table if not exists public.products (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+-- what you pay for one (empty = not entered yet)
+alter table public.products add column if not exists cost numeric(12, 2) check (cost >= 0 and cost < 10000000);
 -- one product per name + type ("Skywalker OG" Cart and "skywalker og " cart are the same)
 create unique index if not exists products_name_key on public.products (lower(btrim(name)), lower(btrim(kind)));
 
@@ -88,6 +93,8 @@ create index if not exists sale_items_sale on public.sale_items (sale_id);
 -- the Stock product an item was picked from (empty for items typed in by hand). Deleting a product keeps the item's name.
 alter table public.sale_items add column if not exists product_id uuid references public.products (id) on delete set null;
 create index if not exists sale_items_product on public.sale_items (product_id);
+-- what one cost you when it was sold (copied from the product; empty for items typed in by hand)
+alter table public.sale_items add column if not exists unit_cost numeric(12, 2) check (unit_cost >= 0 and unit_cost < 10000000);
 
 create table if not exists public.payments (
   id          uuid primary key default gen_random_uuid(),
@@ -142,6 +149,33 @@ drop trigger if exists sale_items_stock on public.sale_items;
 create trigger sale_items_stock after insert or delete on public.sale_items
   for each row execute function public.stock_follow_items();
 
+-- ---------------------------------------------------------------- profits: each item remembers its cost
+-- An item picked from Stock takes the product's cost at the moment it's sold (unless the sale already had one).
+create or replace function public.item_takes_cost() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  if new.product_id is not null and new.unit_cost is null then
+    select cost into new.unit_cost from public.products where id = new.product_id;
+  end if;
+  return new;
+end $$;
+drop trigger if exists sale_items_cost on public.sale_items;
+create trigger sale_items_cost before insert on public.sale_items
+  for each row execute function public.item_takes_cost();
+
+-- Entering a cost for the first time also fills it in on that product's earlier sales that had no cost yet.
+create or replace function public.cost_fills_old_sales() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  if new.cost is not null then
+    update public.sale_items set unit_cost = new.cost where product_id = new.id and unit_cost is null;
+  end if;
+  return new;
+end $$;
+drop trigger if exists products_cost_fill on public.products;
+create trigger products_cost_fill after update of cost on public.products
+  for each row when (new.cost is distinct from old.cost) execute function public.cost_fills_old_sales();
+
 -- ---------------------------------------------------------------- a sale can't be paid more than its total
 create or replace function public.check_payment() returns trigger
 language plpgsql set search_path = public as $$
@@ -177,6 +211,7 @@ declare
   v_pos      integer := 0;
   v_total    numeric;
   v_paid     numeric;
+  v_costs    jsonb := '{}';                           -- when editing: the cost each Stock product had in this sale
 begin
   if not public.is_member() then raise exception 'Your login isn''t allowed to do this.' using errcode = '42501'; end if;
   if jsonb_typeof(p->'items') is distinct from 'array' or jsonb_array_length(p->'items') = 0 then
@@ -202,13 +237,16 @@ begin
            note = coalesce(p->>'note', ''), sold_by = v_sold_by
      where id = v_id;
     if not found then raise exception 'That sale no longer exists.'; end if;
+    select coalesce(jsonb_object_agg(product_id::text, unit_cost), '{}') into v_costs
+      from (select distinct on (product_id) product_id, unit_cost from public.sale_items
+             where sale_id = v_id and product_id is not null and unit_cost is not null order by product_id, position) c;
     delete from public.sale_items where sale_id = v_id;
   end if;
 
   for v_item in select value from jsonb_array_elements(p->'items') loop
-    insert into public.sale_items (sale_id, name, qty, unit_price, position, product_id)
+    insert into public.sale_items (sale_id, name, qty, unit_price, position, product_id, unit_cost)
     values (v_id, btrim(coalesce(v_item->>'name', '')), (v_item->>'qty')::numeric, (v_item->>'unit_price')::numeric, v_pos,
-            nullif(v_item->>'product_id', '')::uuid);
+            nullif(v_item->>'product_id', '')::uuid, (v_costs->>(v_item->>'product_id'))::numeric);
     v_pos := v_pos + 1;
   end loop;
 
@@ -228,8 +266,8 @@ revoke all on function public.save_sale(jsonb) from public, anon;
 grant execute on function public.save_sale(jsonb) to authenticated;
 
 -- ---------------------------------------------------------------- add a whole list of products at once
--- p = { mode: 'add' | 'set', products: [{name, kind, price?, in_stock?}] }
--- A product that's already in Stock (same name + type) gets the new price, and its count is added to ('add') or
+-- p = { mode: 'add' | 'set', products: [{name, kind, price?, in_stock?, cost?}] }
+-- A product that's already in Stock (same name + type) gets the new price (and cost), and its count is added to ('add') or
 -- replaced ('set'). All or nothing. Returns { added, updated }.
 create or replace function public.import_products(p jsonb) returns jsonb
 language plpgsql security invoker set search_path = public as $$
@@ -241,6 +279,7 @@ declare
   v_kind  text;
   v_price numeric;
   v_qty   integer;
+  v_cost  numeric;
   n_new   integer := 0;
   n_upd   integer := 0;
 begin
@@ -254,18 +293,21 @@ begin
     v_kind  := btrim(coalesce(v_row->>'kind', ''));
     v_price := nullif(v_row->>'price', '')::numeric;
     v_qty   := nullif(v_row->>'in_stock', '')::integer;
+    v_cost  := nullif(v_row->>'cost', '')::numeric;
     if v_name = '' then raise exception 'Every product needs a name.'; end if;
     if v_price < 0 then raise exception 'The price of "%" can''t be below zero.', v_name; end if;
     if v_qty < 0 then raise exception 'The count for "%" can''t be below zero.', v_name; end if;
+    if v_cost < 0 then raise exception 'The cost of "%" can''t be below zero.', v_name; end if;
     v_id := null;
     select id into v_id from public.products
      where lower(btrim(name)) = lower(v_name) and lower(btrim(kind)) = lower(v_kind) for update;
     if v_id is null then
-      insert into public.products (name, kind, price, in_stock) values (v_name, v_kind, coalesce(v_price, 0), coalesce(v_qty, 0));
+      insert into public.products (name, kind, price, in_stock, cost) values (v_name, v_kind, coalesce(v_price, 0), coalesce(v_qty, 0), v_cost);
       n_new := n_new + 1;
     else
       update public.products
          set price = coalesce(v_price, price),
+             cost = coalesce(v_cost, cost),
              in_stock = case when v_qty is null then in_stock when v_add then in_stock + v_qty else v_qty end
        where id = v_id;
       n_upd := n_upd + 1;
@@ -314,9 +356,18 @@ left join lateral (
 drop view if exists public.product_summary;
 create view public.product_summary with (security_invoker = true) as
 select p.id, p.name, p.kind, p.price, p.in_stock, p.notes, p.created_at, p.updated_at,
-       coalesce(s.sold, 0) as sold
+       coalesce(s.sold, 0) as sold, p.cost
 from public.products p
 left join lateral (select sum(qty) as sold from public.sale_items where product_id = p.id) s on true;
+
+-- every item sold, with its sale's date: what the Profits page adds up (cost_total is empty when the cost isn't known)
+drop view if exists public.item_sales;
+create view public.item_sales with (security_invoker = true) as
+select i.id, i.sale_id, s.sold_on, s.sold_by, i.name, i.qty, i.unit_price, i.unit_cost, i.product_id,
+       round(i.qty * i.unit_price, 2) as total,
+       round(i.qty * i.unit_cost, 2) as cost_total
+from public.sale_items i
+join public.sales s on s.id = i.sale_id;
 
 -- ---------------------------------------------------------------- row level security: members only
 alter table public.members    enable row level security;
@@ -342,8 +393,8 @@ drop policy if exists products_all on public.products;
 create policy products_all on public.products for all to authenticated using (public.is_member()) with check (public.is_member());
 
 revoke all on public.members, public.customers, public.sales, public.sale_items, public.payments, public.products,
-              public.sale_summary, public.customer_summary, public.product_summary from anon;
-grant select on public.members, public.sale_summary, public.customer_summary, public.product_summary to authenticated;
+              public.sale_summary, public.customer_summary, public.product_summary, public.item_sales from anon;
+grant select on public.members, public.sale_summary, public.customer_summary, public.product_summary, public.item_sales to authenticated;
 grant select, insert, update, delete on public.customers, public.sales, public.sale_items, public.payments, public.products to authenticated;
 
-select 'WOP TRACKER database installed (with Stock)' as result;
+select 'WOP TRACKER database installed (with Stock and Profits)' as result;

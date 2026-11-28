@@ -112,7 +112,7 @@
   const shortDay = (s) => toDate(s).toLocaleDateString("en-CA", { month: "short", day: "numeric", year: String(s).slice(0, 4) === String(new Date().getFullYear()) ? undefined : "numeric" });
 
   // ------------------------------------------------------------------ state
-  const TABS = ["home", "sales", "stock", "people", "settings"];
+  const TABS = ["home", "sales", "stock", "profits", "people", "settings"];
   const S = {
     tab: LS.get("wt_tab", "home"), month: monthStart(new Date()),
     members: [], customers: [], monthSales: [], nowSales: [], owing: [], recent: [], nowPayments: [], me: null,
@@ -120,7 +120,9 @@
     search: "", status: "all", seller: "all", peopleSearch: "", peopleFilter: "all",
     pastItems: null, openSaleId: "", openCustomerId: "", sale: null, saleItems: [], salePayments: [], editing: null,
     products: [], stockSearch: "", stockFilter: "all", kindFilter: "all", openProductId: "", editOrig: {},
+    profitPeriod: LS.get("wt_pperiod", "month"), profitView: "sold", profitItems: null, profitKey: "", profitLoading: false,
   };
+  if (!["month", "last", "year", "all"].includes(S.profitPeriod)) S.profitPeriod = "month";
   if (!TABS.includes(S.tab)) S.tab = "home";
   const memberName = (id) => { const m = S.members.find((x) => x.user_id === id); return m ? m.name : "Someone"; };
   const isOverdue = (s) => num(s.owed) > 0 && s.due_on && String(s.due_on).slice(0, 10) < today();
@@ -177,6 +179,7 @@
       Object.assign(S, { members: members || [], customers: customers || [], monthSales: monthSales || [], nowSales: nowSales || [],
         owing: owing || [], recent: recent || [], nowPayments: nowPayments || [], products: products || [] });
       S.me = S.members.find((m) => m.user_id === DB.uid()) || null;
+      if (S.me && S.tab === "profits") await loadProfits();
       $("#skeleton").hidden = true;
       if (!S.me) { $("#notMemberEmail").textContent = DB.email() || "this login"; show("#notMember"); return; }
       S.loadedOnce = true;
@@ -200,6 +203,7 @@
     if (S.tab === "home") renderHome(enter);
     if (S.tab === "sales") renderSales(enter);
     if (S.tab === "stock") renderStock(enter);
+    if (S.tab === "profits") renderProfits(enter);
     if (S.tab === "people") renderPeople(enter);
     if (S.tab === "settings") renderSettings(enter);
     if (S.fresh) { $$(`[data-sale="${CSS.escape(S.fresh)}"]`).forEach((li) => li.classList.add("fresh")); S.fresh = ""; }
@@ -323,7 +327,9 @@
   }
   function productRow(p) {
     const st = stockState(p), left = num(p.in_stock);
-    const sub = [String(p.kind || "").trim() || null, num(p.sold) ? "sold " + qtyText(p.sold) : null, p.notes || null].filter(Boolean).join(" · ") || "No type";
+    const each = profitEach(p);
+    const sub = [String(p.kind || "").trim() || null, num(p.sold) ? "sold " + qtyText(p.sold) : null,
+      each == null ? null : (each < 0 ? "loses " + money(-each / 100) : "profit " + money(each / 100)) + " each", p.notes || null].filter(Boolean).join(" · ") || "No type";
     const pill = st === "out" ? `<span class="status overdue">Out of stock</span>` : st === "low" ? `<span class="status owes">Running low</span>` : "";
     return `<li class="click" data-product="${esc(p.id)}" tabindex="0"><span class="count ${st}" title="${esc(left)} in stock">${esc(left)}</span>
       <div class="grow"><div class="title">${esc(p.name)}</div><div class="sub">${esc(sub)}</div></div>
@@ -365,6 +371,120 @@
     });
     $("#stockList").innerHTML = html + "</ul>";
     if (enter) stagger($$("#stockSummary .chip, #stockList li"));
+  }
+
+  // ---------------------------------------------- the Profits page
+  // profit = what items sold for - what they cost you. Only items with a known cost count (picked from Stock, with a
+  // cost entered); the rest are listed so the cost can be added. Counted when the sale is made, paid or not.
+  const cents = (v) => Math.round(num(v) * 100);
+  const profitEach = (p) => (p.cost == null ? null : cents(p.price) - cents(p.cost));
+  const pctText = (part, whole) => (whole > 0 ? Math.round((part / whole) * 100) + "%" : "-");
+  const PERIODS = { month: "this month", last: "last month", year: "this year", all: "all time" };
+  function profitRange() {
+    const now = monthStart(new Date()), y = now.getFullYear();
+    if (S.profitPeriod === "last") return [ymd(addMonths(now, -1)), ymd(now)];
+    if (S.profitPeriod === "year") return [ymd(new Date(y, 0, 1)), ymd(new Date(y + 1, 0, 1))];
+    if (S.profitPeriod === "all") return [null, null];
+    return [ymd(now), ymd(addMonths(now, 1))];
+  }
+  const profitKey = () => S.profitPeriod + ":" + profitRange().join("-");
+  async function loadProfits() {
+    const key = profitKey(), [from, to] = profitRange();
+    const rows = await DB.itemsSold(from, to);
+    if (key === profitKey()) { S.profitItems = rows || []; S.profitKey = key; }
+  }
+  function profitGroups() {
+    const groups = new Map();
+    for (const it of S.profitItems || []) {
+      const pr = it.product_id ? S.products.find((x) => x.id === it.product_id) : null;
+      const key = pr ? "p:" + pr.id : "n:" + lc(it.name);
+      let g = groups.get(key);
+      if (!g) groups.set(key, (g = { key, product: pr, label: pr ? productLabel(pr) : String(it.name).trim(), qty: 0, salesC: 0, knownSalesC: 0, costC: 0, unknownQty: 0, unknownC: 0 }));
+      const t = cents(it.total);
+      g.qty += num(it.qty); g.salesC += t;
+      if (it.cost_total == null) { g.unknownQty += num(it.qty); g.unknownC += t; }
+      else { g.knownSalesC += t; g.costC += cents(it.cost_total); }
+    }
+    return Array.from(groups.values()).map((g) => Object.assign(g, { profitC: g.knownSalesC - g.costC }));
+  }
+  function renderProfits(enter) {
+    $("#profitPeriod").value = S.profitPeriod;
+    $$('#profitView input[name="pview"]').forEach((r) => { r.checked = r.value === S.profitView; });
+    if (S.profitKey !== profitKey() || !S.profitItems) {
+      $("#profitTotal").textContent = "…"; $("#profitSub").textContent = "Adding it up…";
+      ["#profitSales", "#profitCost", "#profitPct"].forEach((id) => { $(id).textContent = "…"; });
+      $("#profitMissing").hidden = true; $("#profitList").innerHTML = "";
+      if (!S.profitLoading) {
+        S.profitLoading = true;
+        loadProfits().then(() => { if (S.tab === "profits") renderProfits(true); })
+          .catch((e) => { $("#profitSub").textContent = e.message; $("#profitTotal").textContent = "-"; })
+          .finally(() => { S.profitLoading = false; });
+      }
+      return;
+    }
+    const groups = profitGroups();
+    const knownSales = groups.reduce((a, g) => a + g.knownSalesC, 0), cost = groups.reduce((a, g) => a + g.costC, 0), profit = knownSales - cost;
+    const units = groups.reduce((a, g) => a + (g.qty - g.unknownQty), 0);
+    const missing = groups.filter((g) => g.unknownQty > 0), missingC = missing.reduce((a, g) => a + g.unknownC, 0);
+    $("#profitLabel").textContent = "Profit " + PERIODS[S.profitPeriod];
+    countTo($("#profitTotal"), "profit", profit / 100, enter);
+    $("#profitTotal").className = "big" + (profit < 0 ? " neg" : profit > 0 ? " pos" : "");
+    $("#profitSub").textContent = units ? `From ${units === 1 ? "1 item" : qtyText(units) + " items"} sold for ${money(knownSales / 100)}, which cost you ${money(cost / 100)}.`
+      : (S.profitItems.length ? "None of the items sold " + PERIODS[S.profitPeriod] + " have a cost yet." : "Nothing sold " + PERIODS[S.profitPeriod] + ".");
+    countTo($("#profitSales"), "profitSales", knownSales / 100, enter);
+    countTo($("#profitCost"), "profitCost", cost / 100, enter);
+    $("#profitPct").textContent = pctText(profit, knownSales);
+    const mb = $("#profitMissing");
+    mb.hidden = !missing.length;
+    if (missing.length) {
+      const fromStock = missing.filter((g) => g.product), byHand = missing.filter((g) => !g.product);
+      mb.innerHTML = `<b>${money(missingC / 100)} of sales isn't counted</b> because the cost isn't known: ` + esc(missing.slice(0, 6).map((g) => g.label).join(", ")) + (missing.length > 6 ? ` and ${missing.length - 6} more` : "") + ". "
+        + (fromStock.length ? "Tap one below to add what you pay for it; its earlier sales fill in by themselves. " : "")
+        + (byHand.length ? "Items typed into a sale by hand (not picked from Stock) don't have a cost." : "");
+    }
+
+    let html = "";
+    if (S.profitView === "sold") {
+      const list = groups.slice().sort((a, b) => (b.knownSalesC ? 1 : 0) - (a.knownSalesC ? 1 : 0) || b.profitC - a.profitC || b.salesC - a.salesC);
+      html = list.length ? `<ul class="list card m">` + list.map((g) => {
+        const known = g.knownSalesC > 0 || g.costC > 0, kq = g.qty - g.unknownQty;
+        // per item (an average if it sold at different prices): "$30.00 each, cost $20.00"
+        const sub = money(g.salesC / 100 / g.qty) + " each" + (known && kq > 0 ? ", cost " + money(g.costC / 100 / kq) : "")
+          + (g.unknownQty && known ? " · " + qtyText(g.unknownQty) + " with no cost" : "");
+        const right = known ? `<div class="amt ${g.profitC < 0 ? "neg" : "pos"}">${g.profitC < 0 ? "−" : "+"}${money(Math.abs(g.profitC) / 100)}</div><span class="pct">${pctText(g.profitC, g.knownSalesC)}${kq !== g.qty ? " of " + qtyText(kq) : ""}</span>`
+          : `<span class="status owes">${g.product ? "Add cost" : "No cost"}</span>`;
+        return `<li${g.product ? ` class="click" data-product="${esc(g.product.id)}" tabindex="0"` : ""}><span class="count">${esc(qtyText(g.qty))}</span>
+          <div class="grow"><div class="title">${esc(g.label)}</div><div class="sub">${esc(sub)}</div></div><div class="right">${right}</div></li>`;
+      }).join("") + `</ul>` : `<p class="hint m">Nothing sold ${esc(PERIODS[S.profitPeriod])}. Profits show up here once you sell things from Stock.</p>`;
+      if (list.length) html += `<p class="hint small m">Counted when a sale is made, even if they still owe you for it.</p>`;
+    } else {
+      // every product: what you pay, what you sell it for, and what's left for you
+      const all = stockSorted();
+      const withCost = all.filter((p) => p.cost != null), noCost = all.length - withCost.length;
+      const stockCost = withCost.reduce((a, p) => a + cents(p.cost) * num(p.in_stock), 0);
+      const stockWorth = withCost.reduce((a, p) => a + cents(p.price) * num(p.in_stock), 0);
+      html = all.length ? `<div class="chips m">` + [
+        `<span class="chip">Stock cost you <b>${money(stockCost / 100)}</b></span>`,
+        `<span class="chip">Sells for <b>${money(stockWorth / 100)}</b></span>`,
+        `<span class="chip pos">Profit if all sold <b>${money((stockWorth - stockCost) / 100)}</b></span>`,
+      ].concat(noCost ? [`<span class="chip neg">No cost yet <b>${noCost}</b></span>`] : []).join("") + `</div>` : "";
+      let key = null;
+      all.forEach((p) => {
+        const k = kindKey(p.kind);
+        if (k !== key) { if (key !== null) html += "</ul>"; key = k; html += `<p class="day">${esc(String(p.kind || "").trim() || "No type")}</p><ul class="list">`; }
+        const each = profitEach(p);
+        const sub = (p.cost == null ? "No cost yet" : "Pay " + money(p.cost)) + " · sell " + money(p.price);
+        const right = each == null ? `<span class="status owes">Add cost</span>`
+          : `<div class="amt ${each < 0 ? "neg" : "pos"}">${each < 0 ? "−" : "+"}${money(Math.abs(each) / 100)}</div><span class="pct">each · ${pctText(each, cents(p.price))}</span>`;
+        html += `<li class="click" data-product="${esc(p.id)}" tabindex="0"><span class="count ${stockState(p)}" title="${esc(num(p.in_stock))} in stock">${esc(num(p.in_stock))}</span>
+          <div class="grow"><div class="title">${esc(p.name)}</div><div class="sub">${esc(sub)}</div></div><div class="right">${right}</div></li>`;
+      });
+      if (key !== null) html += "</ul>";
+      if (!all.length) html = `<p class="hint m">Nothing in Stock yet. Add your products in Stock with what you pay and what you sell them for.</p>`;
+      else html += `<p class="hint small m">The number on the left is how many you have. Tap a product to change its cost or price.</p>`;
+    }
+    $("#profitList").innerHTML = html;
+    if (enter) stagger($$("#tab-profits .hero, #tab-profits .stat, #profitList .chip, #profitList li"));
   }
 
   async function renderSettings(enter) {
@@ -675,7 +795,9 @@
     if (!(document.activeElement && prodForm.contains(document.activeElement) && document.activeElement.tagName === "INPUT")) {
       const f = prodForm.elements;
       f.name.value = p.name; f.kind.value = p.kind || ""; f.price.value = num(p.price).toFixed(2); f.in_stock.value = String(num(p.in_stock)); f.notes.value = p.notes || "";
+      f.cost.value = p.cost == null ? "" : num(p.cost).toFixed(2);
     }
+    updateProdProfit();
     $("#productSaveBtn").textContent = "Save changes";
     $("#productDelete").hidden = false;
     $("#prodSaleBtn").hidden = num(p.in_stock) <= 0;
@@ -692,15 +814,31 @@
       $("#productStats").hidden = true; $("#productDelete").hidden = true; $("#prodSaleBtn").hidden = true;
       $("#productSaveBtn").textContent = "Add product";
       prodForm.elements.in_stock.value = "0";
+      updateProdProfit();
       if (S.kindFilter !== "all" && S.kindFilter !== "-") { const k = kinds.find((x) => kindKey(x) === S.kindFilter); if (k) prodForm.elements.kind.value = k; }
     }
     openDlg($("#productDialog"));
     if (!id) setTimeout(() => prodForm.elements.name.focus(), 80);
   }
+  // under the cost and price: what you make on each one (and on what's in stock)
+  function updateProdProfit() {
+    const f = prodForm.elements, line = $("#prodProfit");
+    const cost = toCents(f.cost.value, { allowZero: true, max: 1e9 }), price = toCents(f.price.value, { allowZero: true, max: 1e9 });
+    const p = S.openProductId ? S.products.find((x) => x.id === S.openProductId) : null;
+    const later = p && num(p.sold) && p.cost != null ? " Changing the cost doesn't change sales already made." : "";
+    line.className = "profit-line";
+    if (!f.cost.value.trim()) { line.textContent = "Type what you pay for one to see your profit." + (p && num(p.sold) ? " Its earlier sales will use it too." : ""); return; }
+    if (cost == null || price == null) { line.textContent = ""; return; }
+    const each = price - cost, count = wholeCount(f.in_stock.value) || 0;
+    line.classList.add(each < 0 ? "neg" : "pos");
+    line.textContent = (each < 0 ? `You lose ${money(-each / 100)} on each one.` : `Profit: ${money(each / 100)} on each one (${pctText(each, price)} of the price).`)
+      + (count > 1 && each > 0 ? ` ${money((each * count) / 100)} on the ${count} you have.` : "") + later;
+  }
   const wholeCount = (v) => { const t = String(v == null ? "" : v).trim().replace(/,/g, ""); return /^\d+$/.test(t) && Number(t) < 1e6 ? Number(t) : null; };
   function stepStock(by) {
     const f = prodForm.elements.in_stock, n = wholeCount(f.value);
     f.value = String(Math.max(0, (n == null ? 0 : n) + by));
+    updateProdProfit();
   }
   async function saveProduct(ev) {
     ev.preventDefault();
@@ -708,13 +846,15 @@
     if (!name) { say(msg, "Type the product's name."); return; }
     const price = toCents(f.price.value, { allowZero: true, max: 1e9 });
     if (price == null) { say(msg, "Type the price, like 30 or 30.00."); return; }
+    const costTxt = f.cost.value.trim(), cost = costTxt ? toCents(costTxt, { allowZero: true, max: 1e9 }) : null;
+    if (costTxt && cost == null) { say(msg, "Type what you pay for one, like 20 or 20.00 (or leave it empty)."); return; }
     const count = wholeCount(f.in_stock.value);
     if (count == null) { say(msg, "Type how many you have, as a whole number (like 12)."); return; }
     const same = findByNameKind(name, kind);
     if (same && same.id !== S.openProductId) { say(msg, `"${productLabel(same)}" is already in Stock. Open it from the list to change it.`); return; }
     const btn = $("#productSaveBtn"); btn.disabled = true;
     try {
-      const saved = await DB.saveProduct({ id: S.openProductId || undefined, name: name.slice(0, 80), kind: kind.slice(0, 40), price: centsToNum(price), in_stock: count, notes: f.notes.value.trim().slice(0, 300) });
+      const saved = await DB.saveProduct({ id: S.openProductId || undefined, name: name.slice(0, 80), kind: kind.slice(0, 40), price: centsToNum(price), cost: cost == null ? null : centsToNum(cost), in_stock: count, notes: f.notes.value.trim().slice(0, 300) });
       msg.textContent = "";
       const label = kind ? name + " - " + kind : name;
       toast(S.openProductId ? "Saved." : `${label} added to Stock (${count} in stock).`);
@@ -731,6 +871,8 @@
   const QTY_RES = [/^(?:x|qty|stock|count|left)\s*[:=]?\s*(\d[\d,]*)$/i, /^(\d[\d,]*)\s*(?:x|left|in stock|pcs?|units?|qty|count)$/i];
   const PRICE_RE = /^\$\s*(\d[\d,]*(?:\.\d{1,2})?)$|^(\d[\d,]*(?:\.\d{1,2})?)\s*\$$/;
   const PLAIN_RE = /^\d[\d,]*(?:\.\d{1,2})?$/;
+  // what you pay for one: "cost $20", "cost: 20", "paid $18.50", "$20 cost"
+  const COST_RES = [/^(?:our\s+)?(?:cost|costs|paid|buy|bought(?:\s+for)?)\s*[:=]?\s*\$?\s*([\d,.]+)\s*\$?$/i, /^\$?\s*([\d,.]+)\s*\$?\s*(?:cost|to buy)$/i];
   function parseLine(raw) {
     const line = raw.replace(/^\s*(?:[•*·]|\d+[.)])\s+/, "").replace(/^\s*[-–—]\s+/, "").trim();
     if (!line) return null;
@@ -738,13 +880,16 @@
       .map((x) => x.trim()).filter(Boolean);
     const name = parts.shift() || "";
     const hasDollar = parts.some((x) => PRICE_RE.test(x));
-    let price = null, qty = null, error = "";
+    let price = null, qty = null, cost = null, error = "";
     const kinds = [];
     for (const part of parts) {
       if (error) break;
-      const pm = PRICE_RE.exec(part), qm = QTY_RES.map((re) => re.exec(part)).find(Boolean);
-      if (pm) {
-        if (price != null) error = "it has two prices";
+      const pm = PRICE_RE.exec(part), qm = QTY_RES.map((re) => re.exec(part)).find(Boolean), cm = COST_RES.map((re) => re.exec(part)).find(Boolean);
+      if (cm) {
+        if (cost != null) error = "it has two costs";
+        else if ((cost = toCents(cm[1], { allowZero: true, max: 1e9 })) == null) error = `check the cost "${part}" (like cost $20)`;
+      } else if (pm) {
+        if (price != null) error = "it has two prices (write what you pay like cost $20)";
         else if ((price = toCents(pm[1] || pm[2], { allowZero: true, max: 1e9 })) == null) error = `check the price "${part}"`;
       } else if (qm) {
         if (qty != null) error = "it has two counts";
@@ -753,13 +898,14 @@
         if (!hasDollar && price == null) price = toCents(part, { allowZero: true, max: 1e9 });
         else if (qty == null && wholeCount(part) != null) qty = wholeCount(part);
         else error = `"${part}" doesn't look like a price or a count`;
-      } else if (/^\$|\$$/.test(part)) error = `check the price "${part}" (like $30 or $12.50)`;
+      } else if (/^(?:our\s+)?(?:cost|costs|paid)\b/i.test(part)) error = `check the cost "${part}" (like cost $20)`;
+      else if (/^\$|\$$/.test(part)) error = `check the price "${part}" (like $30 or $12.50)`;
       else kinds.push(part);
     }
     const kind = kinds.join(" - ");
     if (!error && name.length > 80) error = "the name is too long (80 letters at most)";
     if (!error && kind.length > 40) error = "the type is too long (40 letters at most)";
-    return { name, kind, price, qty, error };
+    return { name, kind, price, qty, cost, error };
   }
   function readImport() {
     const mode = getRadio(importForm, "mode") === "set" ? "set" : "add";
@@ -773,6 +919,7 @@
       const key = lc(r.name) + "|" + lc(r.kind), was = merged.get(key);
       if (was) {                                         // the same product twice in the list: one row
         if (r.price != null) was.price = r.price;
+        if (r.cost != null) was.cost = r.cost;
         if (r.qty != null) was.qty = mode === "add" && was.qty != null ? was.qty + r.qty : r.qty;
       } else merged.set(key, Object.assign(r, { existing }));
     });
@@ -784,7 +931,8 @@
     $("#importPreview").innerHTML = bad.map((b) => `<li class="bad"><div class="grow"><div class="title">Line ${b.n}: ${esc(b.error)}</div><div class="sub">${esc(b.raw)}</div></div></li>`).join("")
       + rows.map((r) => {
         const label = r.kind ? r.name + " - " + r.kind : r.name, ex = r.existing;
-        const priceTxt = r.price != null ? money(r.price / 100) : money(ex.price);
+        const priceC = r.price != null ? r.price : cents(ex.price), costC = r.cost != null ? r.cost : ex && ex.cost != null ? cents(ex.cost) : null;
+        const priceTxt = money(priceC / 100) + (costC == null ? "" : " · cost " + money(costC / 100) + " · " + (priceC - costC < 0 ? "loses " + money((costC - priceC) / 100) : "profit " + money((priceC - costC) / 100)));
         let countTxt;
         if (!ex) countTxt = (r.qty || 0) + " in stock";
         else if (r.qty == null) countTxt = "count stays " + num(ex.in_stock);
@@ -814,7 +962,7 @@
     if (!rows.length) { say(msg, "Paste at least one product."); return; }
     const btn = $("#importBtn"); btn.disabled = true;
     try {
-      const r = await DB.importProducts({ mode, products: rows.map((x) => ({ name: x.name, kind: x.kind, price: x.price == null ? null : centsToNum(x.price), in_stock: x.qty })) });
+      const r = await DB.importProducts({ mode, products: rows.map((x) => ({ name: x.name, kind: x.kind, price: x.price == null ? null : centsToNum(x.price), in_stock: x.qty, cost: x.cost == null ? null : centsToNum(x.cost) })) });
       const added = r && r.added != null ? r.added : rows.filter((x) => !x.existing).length, updated = r && r.updated != null ? r.updated : rows.length - added;
       toast("Stock updated: " + [added ? added + " added" : "", updated ? updated + " updated" : ""].filter(Boolean).join(", ") + ".");
       msg.textContent = "";
@@ -900,6 +1048,9 @@
   $("#stockFilter").addEventListener("change", (ev) => { S.stockFilter = ev.target.value; renderStock(true); });
   $("#kindFilter").addEventListener("change", (ev) => { S.kindFilter = ev.target.value; renderStock(true); });
   prodForm.addEventListener("submit", saveProduct);
+  prodForm.addEventListener("input", updateProdProfit);
+  $("#profitPeriod").addEventListener("change", (ev) => { S.profitPeriod = ev.target.value; LS.set("wt_pperiod", S.profitPeriod); renderProfits(true); });
+  $("#profitView").addEventListener("change", (ev) => { if (ev.target.name === "pview") { S.profitView = ev.target.value; renderProfits(true); } });
   importForm.addEventListener("input", updateImport);
   importForm.addEventListener("change", updateImport);
   importForm.addEventListener("submit", doImport);

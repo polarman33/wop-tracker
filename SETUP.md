@@ -96,6 +96,13 @@ branch**, Branch = **main**, folder **/docs**, **Save**. After a minute it shows
   * In **New sale**, start typing an item and pick it from the suggestions: it fills in the price and takes it off the
     count when the sale is saved. Editing or deleting the sale puts it back. The app won't let you sell more than
     you have. Items typed in by hand (not from Stock) still work, they just don't change any count.
+* **Profits:** put **what you pay** (cost) next to **what you sell it for** on each product (tap it in Stock, or add
+  `cost $20` to a line when you paste a list: `Dragonfruit blue razz - 22k - $30 - 22 - cost $20`).
+  The Profits tab then shows what you made this month, last month, this year or all time (sold for, cost, profit,
+  profit %), per product, plus **Cost vs price** for every product and what your stock would make if it all sold.
+  * Each sale remembers the cost at the time it was made, so changing a cost later doesn't change old profits.
+    Sales made before you entered a cost pick it up when you enter it.
+  * Items typed into a sale by hand (not picked from Stock) have no cost, so they're listed but not counted.
 * A sale is **overdue** when its pay-by date has passed and it isn't fully paid. It shows in red.
 * The database won't let a sale be paid more than its total, and saves each sale all at once (never half).
 
@@ -104,7 +111,8 @@ Same as Leafline: get the new files into this folder, double-click **`PUSH_UPDAT
 * **Website and phones** update within about a minute (they reload themselves when opened or brought back).
 * **Desktop apps** update the next time they open. They only get a new version when `version` in `package.json` goes
   up (bump it for desktop changes; website-only changes don't need it).
-* Database changes come as numbered files in `supabase\` (`03_...sql` and so on): run each new one once in the SQL Editor.
+* Database changes: when `supabase\01_setup.sql` changes, run it again in the SQL Editor (it's safe to run again and
+  keeps all your data). Do this **before** pushing the app update that needs it.
 
 **Check for updates:** in the app, **Settings > App & updates**.
 

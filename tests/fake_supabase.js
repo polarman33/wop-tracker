@@ -12,7 +12,7 @@ const built = spawnSync(process.execPath, [path.join(ROOT, "tools", "build_web.j
 if (built.status !== 0) process.exit(1);
 
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".webmanifest": "application/manifest+json" };
-const TABLES = new Set(["members", "customers", "sales", "sale_items", "payments", "products", "sale_summary", "customer_summary", "product_summary"]);
+const TABLES = new Set(["members", "customers", "sales", "sale_items", "payments", "products", "sale_summary", "customer_summary", "product_summary", "item_sales"]);
 const FUNCS = new Set(["save_sale", "import_products"]);
 const ID = /^[a-z_][a-z0-9_]*$/;
 const OPS = { eq: "=", neq: "<>", gt: ">", gte: ">=", lt: "<", lte: "<=" };
@@ -48,7 +48,7 @@ const OPS = { eq: "=", neq: "<>", gt: ">", gte: ">=", lt: "<", lte: "<=" };
   function where(params, args) {
     const parts = [];
     for (const [k, v] of params) {
-      if (["select", "order", "limit"].includes(k)) continue;
+      if (["select", "order", "limit", "offset"].includes(k)) continue;
       if (!ID.test(k)) throw new Error("bad column " + k);
       const dot = v.indexOf("."), op = v.slice(0, dot), val = v.slice(dot + 1);
       if (op === "is") { parts.push(`${k} is ${val === "null" ? "null" : val === "true" ? "true" : "false"}`); continue; }
@@ -108,6 +108,8 @@ const OPS = { eq: "=", neq: "<>", gt: ">", gte: ">=", lt: "<", lte: "<=" };
             if (order) q += " order by " + order.split(",").map((o) => { const [c, d] = o.split("."); if (!ID.test(c)) throw new Error("bad order"); return c + (d === "desc" ? " desc" : " asc"); }).join(", ");
             const limit = u.searchParams.get("limit");
             if (limit) q += " limit " + Math.max(0, parseInt(limit, 10) || 0);
+            const offset = u.searchParams.get("offset");
+            if (offset) q += " offset " + Math.max(0, parseInt(offset, 10) || 0);
             return send(res, 200, (await asUser(uid, q, args)).rows);
           }
           if (req.method === "POST") {

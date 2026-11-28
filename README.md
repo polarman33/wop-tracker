@@ -6,7 +6,7 @@ home-screen app, all on one Supabase database, with the same publish-and-auto-up
 **First time:** follow [SETUP.md](SETUP.md).
 **Publishing an update:** double-click `PUSH_UPDATE.bat`.
 
-## What it does (version 1.0.0)
+## What it does (version 1.1.0)
 * **Sales:** customer, one or more items (name, how many, price each), date, who sold it, notes, and an optional pay-by date.
   Paid in full / paid some / owes it all, and how (cash, e-transfer, card, other).
 * **Payments:** add payments to a sale any time (or "Paid the rest"), remove one added by mistake.
@@ -17,6 +17,9 @@ home-screen app, all on one Supabase database, with the same publish-and-auto-up
 * **Stock:** every product (name, type like 22k / Cart, price, how many left), grouped by type, with running-low and
   out-of-stock flags and what it's all worth. Add one at a time or paste a whole list. Items picked from Stock in a
   sale come off the count automatically (and go back if the sale is edited or deleted); you can't sell more than you have.
+* **Profits:** what each product costs you vs what you sell it for, and the profit you made this month, last month,
+  this year or all time (sold for, cost, profit, profit %), per product. Each sale remembers the cost at the time, so
+  changing a cost later doesn't rewrite old profits. Sales made before a cost was entered pick it up when you enter it.
 * **People:** everyone who's bought from you, with what they bought, paid and owe; phone and notes.
 * **Light and dark mode**, Leafline-style animations, works on phones and computers.
 * Only the three members can see or change anything (row level security in Supabase).

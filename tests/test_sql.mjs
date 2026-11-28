@@ -165,10 +165,38 @@ check("selling a product that was deleted is refused", !(await saveSale(U.omar, 
 check("the count can be changed by hand", (await as(U.akbar, "update public.products set in_stock = 7 where id = $1", [dfr])).affected === 1 && n((await prod("Dragonfruit blue razz", "22k")).in_stock) === 7);
 check("...but not below zero", !(await as(U.akbar, "update public.products set in_stock = -1 where id = $1", [dfr])).ok);
 
+console.log("profits");
+const items = async (saleId) => (await as(U.james, "select * from public.item_sales where sale_id = $1 order by name", [saleId])).rows;
+// Dragonfruit (count 7, price 32) has no cost yet; sell 2 of it before a cost is entered
+r = await saveSale(U.james, { customer_name: "Pro", items: [{ name: "Dragonfruit blue razz - 22k", qty: 2, unit_price: 32, product_id: dfr }, { name: "Lighter", qty: 1, unit_price: 2 }] });
+const pf1 = r.rows[0].id;
+let it = await items(pf1);
+check("a sale before any cost is entered has no cost yet", r.ok && it.every((x) => x.unit_cost === null && x.cost_total === null) && n(it[0].total) === 64);
+check("entering the cost (20) fills it in on the earlier sale", (await as(U.omar, "update public.products set cost = 20 where id = $1", [dfr])).affected === 1
+  && n((it = await items(pf1))[0].unit_cost) === 20 && n(it[0].cost_total) === 40 && it[1].unit_cost === null);
+check("product_summary shows the cost", n((await prod("Dragonfruit blue razz", "22k")).cost) === 20);
+r = await saveSale(U.akbar, { customer_name: "Pro", items: [{ name: "Dragonfruit blue razz - 22k", qty: 1, unit_price: 30, product_id: dfr }] });
+const pf2 = r.rows[0].id;
+check("a new sale takes the product's cost (20)", r.ok && n((await items(pf2))[0].unit_cost) === 20);
+await as(U.omar, "update public.products set cost = 24 where id = $1", [dfr]);
+check("changing the cost to 24 later doesn't rewrite old sales", n((await items(pf1))[0].unit_cost) === 20 && n((await items(pf2))[0].unit_cost) === 20);
+r = await saveSale(U.james, { id: pf1, customer_name: "Pro", items: [{ name: "Dragonfruit blue razz - 22k", qty: 3, unit_price: 32, product_id: dfr }] });
+check("editing an old sale keeps its own cost (20, not 24)", r.ok && n((it = await items(pf1))[0].unit_cost) === 20 && n(it[0].cost_total) === 60 && it.length === 1);
+r = await saveSale(U.james, { customer_name: "Pro", items: [{ name: "Dragonfruit blue razz - 22k", qty: 1, unit_price: 32, product_id: dfr }] });
+check("a sale made now takes the new cost (24)", r.ok && n((await items(r.rows[0].id))[0].unit_cost) === 24);
+r = await importP(U.omar, { products: [{ name: "Mango ice", kind: "", cost: 12.5 }, { name: "Cost new", kind: "Pod", price: 15, cost: 9, in_stock: 3 }] });
+check("a pasted list can set costs (new and existing products), price kept", r.ok && n((pd = await prod("Mango ice", "")).cost) === 12.5 && n(pd.price) === 20
+  && n((await prod("Cost new", "Pod")).cost) === 9);
+check("importing without a cost keeps the cost", (await importP(U.omar, { products: [{ name: "Mango ice", kind: "", price: 21 }] })).ok && n((await prod("Mango ice", "")).cost) === 12.5);
+check("a cost can't be below zero", !(await importP(U.omar, { products: [{ name: "Mango ice", kind: "", cost: -1 }] })).ok
+  && !(await as(U.omar, "update public.products set cost = -1 where id = $1", [dfr])).ok);
+check("a cost can be cleared again", (await as(U.omar, "update public.products set cost = null where id = $1", [dfr])).affected === 1
+  && (await prod("Dragonfruit blue razz", "22k")).cost === null && n((await items(pf1))[0].unit_cost) === 20);
+
 console.log("strangers and visitors see nothing");
 for (const [who, uid] of [["a login that isn't a member", stranger], ["someone not signed in", null]]) {
   const seen = [];
-  for (const t of ["members", "customers", "sales", "sale_items", "payments", "products", "sale_summary", "customer_summary", "product_summary"]) {
+  for (const t of ["members", "customers", "sales", "sale_items", "payments", "products", "sale_summary", "customer_summary", "product_summary", "item_sales"]) {
     const x = await as(uid, `select * from public.${t}`); if (x.ok && x.rows.length) seen.push(t);
   }
   check(who + ": reads nothing" + (seen.length ? " (saw " + seen.join(",") + ")" : ""), seen.length === 0);
