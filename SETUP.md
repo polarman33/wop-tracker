@@ -48,7 +48,7 @@ Then **SQL Editor > New query**, paste everything from `supabase\02_add_members.
 1. In Supabase: **Project Settings > API Keys** (or **Settings > API**). Copy:
    * the **Project URL** (looks like `https://abcdefghijklmnop.supabase.co`, also shown under **Project Settings > Data API**)
    * the **Publishable key** (starts with `sb_publishable_`). If you only see "anon public", that one is fine too.
-   * **Never** the secret / service_role key. The publish tool refuses to send it.
+   * **Never** the secret (service role) key. The publish tool refuses to send it.
 2. Open `config.json` in this folder and paste them in:
    ```json
    "supabaseUrl": "https://abcdefghijklmnop.supabase.co",
