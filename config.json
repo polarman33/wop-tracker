@@ -1,0 +1,7 @@
+{
+  "_help": "Paste your Supabase Project URL and PUBLISHABLE key here (Supabase > Project Settings > API Keys). Never the secret key.",
+  "supabaseUrl": "https://wsottqekvhvshcvyxmrv.supabase.co",
+  "publishableKey": "sb_publishable_2I2u5ZV5i2eE9U2aCeEE4w_7USYQB0y",
+  "loginDomain": "cgbudgeting.app",
+  "currency": "CAD"
+}

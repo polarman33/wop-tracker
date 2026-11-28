@@ -1,0 +1,409 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>WOP TRACKER</title>
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#F4F5F7">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0B0D12">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Wop Tracker">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<script>/* the chosen light/dark mode is set before anything is drawn, so the page never flashes the wrong colours */
+try { var cgT = JSON.parse(localStorage.getItem("cg_theme")); if (cgT === "light" || cgT === "dark") document.documentElement.setAttribute("data-theme", cgT); } catch (e) {}</script>
+<link rel="stylesheet" href="style.css">
+<script src="config.js"></script>
+<script src="update.js"></script>
+<script src="db.js"></script>
+</head>
+<body>
+<!-- Icons used around the app (drawn once, reused with <use href="#i-...">) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3 12V4h8l10 10-8 8L3 12z"/><circle cx="7.5" cy="8.5" r="1.5"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><path d="M3.5 7.5L12 3l8.5 4.5v9L12 21l-8.5-4.5z"/><path d="M3.5 7.5L12 12l8.5-4.5M12 12v9"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
+  <symbol id="i-cash" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9.5v5M18 9.5v5"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z"/></symbol>
+  <symbol id="i-auto" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></symbol>
+</svg>
+
+<!-- sign in -->
+<main id="signin" class="screen center" hidden>
+  <form id="signinForm" class="card auth">
+    <div class="logo" aria-hidden="true">WT</div>
+    <h1>WOP TRACKER</h1>
+    <p class="muted">Sign in to see who bought what, and who still owes.</p>
+    <label class="field">Username <input name="user" autocomplete="username" autocapitalize="none" required></label>
+    <label class="field">Password <input name="password" type="password" autocomplete="current-password" required></label>
+    <button type="submit" class="btn primary wide">Sign in</button>
+    <p id="signinMsg" class="msg" role="alert"></p>
+  </form>
+</main>
+
+<!-- signed in but not on the members list -->
+<main id="notMember" class="screen center" hidden>
+  <div class="card auth">
+    <div class="logo" aria-hidden="true">WT</div>
+    <h1>Almost there</h1>
+    <p>You're signed in as <b id="notMemberEmail"></b>, but this login hasn't been added to WOP TRACKER yet.</p>
+    <p class="muted">An admin runs <code>supabase/02_add_members.sql</code> in Supabase to add it.</p>
+    <div class="row">
+      <button type="button" class="btn primary" data-action="retry">Try again</button>
+      <button type="button" class="btn" data-action="signout">Sign out</button>
+    </div>
+  </div>
+</main>
+
+<!-- the app -->
+<div id="app" class="screen" hidden>
+  <header class="topbar">
+    <div class="brand"><span class="logo sm" aria-hidden="true">WT</span><span>WOP TRACKER</span></div>
+    <nav class="tabs" aria-label="Sections">
+      <button type="button" data-tab="home"><svg class="ic"><use href="#i-home"/></svg><span>Home</span></button>
+      <button type="button" data-tab="sales"><svg class="ic"><use href="#i-tag"/></svg><span>Sales</span></button>
+      <button type="button" data-tab="stock"><svg class="ic"><use href="#i-box"/></svg><span>Stock</span></button>
+      <button type="button" data-tab="people"><svg class="ic"><use href="#i-users"/></svg><span>People</span></button>
+      <button type="button" data-tab="settings"><svg class="ic"><use href="#i-gear"/></svg><span>Settings</span></button>
+    </nav>
+    <div class="head-actions">
+      <button type="button" class="theme-btn" id="themeBtn" data-action="toggleTheme" aria-label="Switch to dark mode"><svg class="ic"><use href="#i-moon"/></svg></button>
+      <button type="button" class="avatar" id="avatarBtn" data-tab="settings" aria-label="Your account"></button>
+    </div>
+  </header>
+
+  <p id="banner" class="banner" hidden></p>
+
+  <!-- shown while the first load is on its way -->
+  <div id="skeleton" class="skl" role="status" aria-label="Loading" hidden>
+    <i style="height:190px"></i>
+    <div class="skr"><i style="height:96px"></i><i style="height:96px"></i></div>
+    <i style="height:56px"></i><i style="height:56px"></i><i style="height:56px"></i>
+  </div>
+
+  <!-- HOME: what you're owed, this month, and who owes -->
+  <section id="tab-home" class="tab" hidden>
+    <p class="hello" id="hello"></p>
+    <div class="card hero m">
+      <span class="label">Owed to you</span>
+      <b id="owedTotal" class="big"></b>
+      <span id="owedSub" class="muted"></span>
+      <div id="moneyBar" class="moneybar" role="img"></div>
+      <ul id="moneyLegend" class="legend"></ul>
+    </div>
+    <button type="button" class="btn primary wide big-btn m" data-action="newSale"><svg class="ic"><use href="#i-plus"/></svg>New sale</button>
+    <div class="stats3 m">
+      <div class="card stat"><span>Sold this month</span><b id="monthSold"></b></div>
+      <div class="card stat"><span>Collected this month</span><b id="monthCollected"></b></div>
+      <div class="card stat"><span>Sales this month</span><b id="monthCount"></b></div>
+    </div>
+    <div class="section-head m"><h2>Who owes you</h2><button type="button" class="link" data-action="peopleOwing">See all</button></div>
+    <ul id="owingList" class="list card m"></ul>
+    <div class="section-head m"><h2>Latest sales</h2><button type="button" class="link" data-tab="sales">See all</button></div>
+    <ul id="recentList" class="list card m"></ul>
+  </section>
+
+  <!-- SALES: everything sold in a month -->
+  <section id="tab-sales" class="tab" hidden>
+    <div class="toolbar m">
+      <div class="month" aria-label="Month">
+        <button type="button" class="icon-btn" data-action="prevMonth" aria-label="Previous month"><svg class="ic"><use href="#i-left"/></svg></button>
+        <span id="monthLabel"></span>
+        <button type="button" class="icon-btn" data-action="nextMonth" aria-label="Next month"><svg class="ic"><use href="#i-right"/></svg></button>
+      </div>
+      <button type="button" class="btn primary" data-action="newSale"><svg class="ic"><use href="#i-plus"/></svg>New sale</button>
+    </div>
+    <label class="search m"><svg class="ic"><use href="#i-search"/></svg><input id="saleSearch" type="search" placeholder="Search a name or an item" autocomplete="off"></label>
+    <div class="filters m">
+      <label class="pill-select">Show <select id="statusFilter">
+        <option value="all">All</option><option value="owing">Still owes</option><option value="paid">Paid</option></select></label>
+      <label class="pill-select">Sold by <select id="sellerFilter"></select></label>
+    </div>
+    <div id="monthSummary" class="chips m"></div>
+    <div id="saleList"></div>
+  </section>
+
+  <!-- STOCK: everything you have, with prices and how many are left -->
+  <section id="tab-stock" class="tab" hidden>
+    <div class="toolbar m">
+      <label class="search grow"><svg class="ic"><use href="#i-search"/></svg><input id="stockSearch" type="search" placeholder="Search stock" autocomplete="off"></label>
+      <button type="button" class="btn" data-action="newProduct"><svg class="ic"><use href="#i-plus"/></svg>Add</button>
+    </div>
+    <div class="filters m">
+      <label class="pill-select">Show <select id="stockFilter">
+        <option value="all">Everything</option><option value="in">In stock</option><option value="low">Running low</option><option value="out">Out of stock</option></select></label>
+      <label class="pill-select">Type <select id="kindFilter"></select></label>
+      <button type="button" class="btn small-btn" data-action="importProducts"><svg class="ic"><use href="#i-list"/></svg>Paste a list</button>
+    </div>
+    <div id="stockSummary" class="chips m"></div>
+    <div id="stockList"></div>
+  </section>
+
+  <!-- PEOPLE: everyone who buys from you -->
+  <section id="tab-people" class="tab" hidden>
+    <div class="toolbar m">
+      <label class="search grow"><svg class="ic"><use href="#i-search"/></svg><input id="peopleSearch" type="search" placeholder="Search people" autocomplete="off"></label>
+      <button type="button" class="btn" data-action="newCustomer"><svg class="ic"><use href="#i-plus"/></svg>Add</button>
+    </div>
+    <div class="filters m">
+      <label class="pill-select">Show <select id="peopleFilter">
+        <option value="all">Everyone</option><option value="owing">Owes money</option></select></label>
+    </div>
+    <ul id="peopleList" class="list card m"></ul>
+  </section>
+
+  <section id="tab-settings" class="tab" hidden>
+    <div class="card m">
+      <h2>Appearance</h2>
+      <p class="muted">Light or dark mode for this device. "System" follows your phone or computer.</p>
+      <div class="seg theme-seg" role="radiogroup" aria-label="Appearance" id="themeSeg">
+        <label><input type="radio" name="theme" value="system"><span><svg class="ic"><use href="#i-auto"/></svg>System</span></label>
+        <label><input type="radio" name="theme" value="light"><span><svg class="ic"><use href="#i-sun"/></svg>Light</span></label>
+        <label><input type="radio" name="theme" value="dark"><span><svg class="ic"><use href="#i-moon"/></svg>Dark</span></label>
+      </div>
+    </div>
+    <div class="card m">
+      <h2>Account</h2>
+      <p>Signed in as <b id="meName"></b> <span class="muted" id="meEmail"></span></p>
+      <form id="pwForm" class="inline-form">
+        <label class="field">New password <input name="pw" type="password" autocomplete="new-password" minlength="8" required></label>
+        <button type="submit" class="btn">Change password</button>
+      </form>
+      <p id="pwMsg" class="msg" role="status"></p>
+      <button type="button" class="btn danger-ghost" data-action="signout">Sign out</button>
+    </div>
+    <div class="card m">
+      <h2>App &amp; updates</h2>
+      <p>Version <b id="appVersion"></b> <span class="muted" id="appPlatform"></span></p>
+      <p id="updStatus" class="muted"></p>
+      <div class="row">
+        <button type="button" class="btn" data-action="checkUpdate">Check for updates</button>
+        <button type="button" class="btn primary" data-action="installUpdate" id="installBtn" hidden>Restart &amp; update</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- NEW / EDIT A SALE -->
+<dialog id="saleFormDialog" class="sheet">
+  <form id="saleForm" method="dialog" novalidate>
+    <div class="grab" aria-hidden="true"></div>
+    <h2 id="saleFormTitle">New sale</h2>
+    <label class="field">Who bought it <input name="customer_name" list="customerNames" autocomplete="off" placeholder="Their name" maxlength="80"></label>
+    <datalist id="customerNames"></datalist>
+    <p id="customerHint" class="hint small" hidden></p>
+
+    <div class="group">
+      <span class="group-label">What they bought</span>
+      <div id="itemRows" class="items"></div>
+      <datalist id="itemNames"></datalist>
+      <button type="button" class="btn small-btn" data-action="addItemRow"><svg class="ic"><use href="#i-plus"/></svg>Add another item</button>
+    </div>
+    <div class="total-line"><span>Total</span><b id="saleFormTotal">$0.00</b></div>
+
+    <div id="payNowBox">
+      <div class="group">
+        <span class="group-label">Did they pay?</span>
+        <div class="seg" role="radiogroup" aria-label="Did they pay">
+          <label><input type="radio" name="paid_now" value="full" checked><span>Paid in full</span></label>
+          <label><input type="radio" name="paid_now" value="part"><span>Paid some</span></label>
+          <label><input type="radio" name="paid_now" value="none"><span>Owes it all</span></label>
+        </div>
+      </div>
+      <label class="field" id="partBox" hidden>How much did they pay now?
+        <input name="upfront_amount" inputmode="decimal" placeholder="0.00" autocomplete="off"></label>
+      <div class="group" id="methodBox">
+        <span class="group-label">Paid by</span>
+        <div class="pills" role="radiogroup" aria-label="Paid by">
+          <label><input type="radio" name="upfront_method" value="cash" checked><span>Cash</span></label>
+          <label><input type="radio" name="upfront_method" value="etransfer"><span>E-transfer</span></label>
+          <label><input type="radio" name="upfront_method" value="card"><span>Card</span></label>
+          <label><input type="radio" name="upfront_method" value="other"><span>Other</span></label>
+        </div>
+      </div>
+      <p id="owesLine" class="owes-line" hidden></p>
+    </div>
+    <p id="editPayHint" class="hint small" hidden>Payments for this sale are added and removed on the sale's page.</p>
+
+    <div class="two">
+      <label class="field">Date sold <input name="sold_on" type="date" required></label>
+      <label class="field" id="dueBox">Pay by (optional) <input name="due_on" type="date"></label>
+    </div>
+    <div class="group">
+      <span class="group-label">Sold by</span>
+      <div id="sellerPicker" class="pills" role="radiogroup" aria-label="Sold by"></div>
+    </div>
+    <label class="field">Notes <input name="note" maxlength="500" placeholder="Anything else to remember (optional)"></label>
+    <p id="saleFormMsg" class="msg" role="alert"></p>
+    <div class="actions">
+      <span class="grow"></span>
+      <button type="button" class="btn" data-action="closeDialog">Cancel</button>
+      <button type="submit" class="btn primary">Save sale</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- ONE SALE: items, payments, add a payment -->
+<dialog id="saleDialog" class="sheet">
+  <div class="sheet-body">
+    <div class="grab" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <div class="grow">
+        <button type="button" class="link big-link" id="saleCustomer" data-action="openSaleCustomer"></button>
+        <p class="muted small" id="saleMeta"></p>
+      </div>
+      <span id="saleStatus" class="status"></span>
+    </div>
+    <table class="items-table"><tbody id="saleItems"></tbody></table>
+    <div class="sums">
+      <div><span>Total</span><b id="saleTotal"></b></div>
+      <div><span>Paid</span><b id="salePaid" class="pos"></b></div>
+      <div><span>Still owes</span><b id="saleOwed"></b></div>
+    </div>
+    <p id="saleDue" class="small"></p>
+    <p id="saleNote" class="note" hidden></p>
+
+    <h3>Payments</h3>
+    <ul id="salePayments" class="list"></ul>
+    <form id="payForm" class="pay-form" novalidate>
+      <h3>Add a payment</h3>
+      <div class="two">
+        <label class="field">Amount <input name="amount" inputmode="decimal" placeholder="0.00" autocomplete="off"></label>
+        <label class="field">Date <input name="paid_on" type="date"></label>
+      </div>
+      <div class="pills" role="radiogroup" aria-label="Paid by">
+        <label><input type="radio" name="method" value="cash" checked><span>Cash</span></label>
+        <label><input type="radio" name="method" value="etransfer"><span>E-transfer</span></label>
+        <label><input type="radio" name="method" value="card"><span>Card</span></label>
+        <label><input type="radio" name="method" value="other"><span>Other</span></label>
+      </div>
+      <p id="payMsg" class="msg" role="alert"></p>
+      <div class="row">
+        <button type="submit" class="btn primary">Add payment</button>
+        <button type="button" class="btn" data-action="payRest" id="payRestBtn">Paid the rest</button>
+      </div>
+    </form>
+    <div class="actions">
+      <button type="button" class="btn danger-ghost" data-action="deleteSale">Delete sale</button>
+      <span class="grow"></span>
+      <button type="button" class="btn" data-action="closeDialog">Close</button>
+      <button type="button" class="btn primary" data-action="editSale">Edit sale</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- ONE PERSON: details, what they bought, what they owe -->
+<dialog id="customerDialog" class="sheet">
+  <form id="customerForm" method="dialog" novalidate>
+    <div class="grab" aria-hidden="true"></div>
+    <h2 id="customerTitle">Add a person</h2>
+    <div id="customerStats" class="sums" hidden>
+      <div><span>Bought</span><b id="custTotal"></b></div>
+      <div><span>Paid</span><b id="custPaid" class="pos"></b></div>
+      <div><span>Owes</span><b id="custOwed"></b></div>
+    </div>
+    <label class="field">Name <input name="name" maxlength="80" autocomplete="off"></label>
+    <label class="field">Phone (optional) <input name="phone" type="tel" maxlength="40" autocomplete="off"></label>
+    <label class="field">Notes (optional) <input name="notes" maxlength="500" autocomplete="off"></label>
+    <p id="customerMsg" class="msg" role="alert"></p>
+    <div class="row">
+      <button type="submit" class="btn primary" id="customerSaveBtn">Save</button>
+      <button type="button" class="btn" data-action="newSaleForCustomer" id="custSaleBtn" hidden><svg class="ic"><use href="#i-plus"/></svg>New sale for them</button>
+    </div>
+    <div id="customerSalesBox" hidden>
+      <h3>What they bought</h3>
+      <ul id="customerSales" class="list"></ul>
+    </div>
+    <div class="actions">
+      <button type="button" class="btn danger-ghost" data-action="deleteCustomer" id="customerDelete" hidden>Delete person</button>
+      <span class="grow"></span>
+      <button type="button" class="btn" data-action="closeDialog">Close</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- ONE PRODUCT: add or change it -->
+<dialog id="productDialog" class="sheet">
+  <form id="productForm" method="dialog" novalidate>
+    <div class="grab" aria-hidden="true"></div>
+    <h2 id="productTitle">Add a product</h2>
+    <div id="productStats" class="sums" hidden>
+      <div><span>In stock</span><b id="prodLeft"></b></div>
+      <div><span>Sold</span><b id="prodSold"></b></div>
+      <div><span>Stock worth</span><b id="prodWorth"></b></div>
+    </div>
+    <label class="field">Name <input name="name" maxlength="80" autocomplete="off" placeholder="Dragonfruit blue razz"></label>
+    <div class="two">
+      <label class="field">Type (optional) <input name="kind" list="kindNames" maxlength="40" autocomplete="off" placeholder="22k, Cart..."></label>
+      <label class="field">Price <input name="price" inputmode="decimal" autocomplete="off" placeholder="30.00"></label>
+    </div>
+    <datalist id="kindNames"></datalist>
+    <div class="group">
+      <span class="group-label">How many you have</span>
+      <div class="stepper">
+        <button type="button" class="icon-btn" data-action="stockMinus" aria-label="One less"><svg class="ic"><use href="#i-minus"/></svg></button>
+        <input name="in_stock" inputmode="numeric" autocomplete="off" aria-label="How many you have" value="0">
+        <button type="button" class="icon-btn" data-action="stockPlus" aria-label="One more"><svg class="ic"><use href="#i-plus"/></svg></button>
+      </div>
+      <p class="hint small">Selling it takes it off this count by itself. Change it here when you restock or recount.</p>
+    </div>
+    <label class="field">Notes (optional) <input name="notes" maxlength="300" autocomplete="off"></label>
+    <p id="productMsg" class="msg" role="alert"></p>
+    <div class="row">
+      <button type="submit" class="btn primary" id="productSaveBtn">Add product</button>
+      <button type="button" class="btn" data-action="newSaleForProduct" id="prodSaleBtn" hidden><svg class="ic"><use href="#i-plus"/></svg>Sell this</button>
+    </div>
+    <div class="actions">
+      <button type="button" class="btn danger-ghost" data-action="deleteProduct" id="productDelete" hidden>Delete product</button>
+      <span class="grow"></span>
+      <button type="button" class="btn" data-action="closeDialog">Close</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- PASTE A LIST OF PRODUCTS -->
+<dialog id="importDialog" class="sheet">
+  <form id="importForm" method="dialog" novalidate>
+    <div class="grab" aria-hidden="true"></div>
+    <h2>Paste a list</h2>
+    <p class="muted small">One product per line: <b>name - type - price - how many</b>. The type and how many are optional.
+      You can paste straight from a spreadsheet too (name, type, price, how many in columns).</p>
+    <pre class="example">Dragonfruit blue razz - 22k - $30 - 12
+Skywalker og - Cart - $25 - 8
+Mango ice - $20</pre>
+    <label class="field"><span class="sr">Your list</span><textarea name="list" rows="7" spellcheck="false" placeholder="Paste or type your list here"></textarea></label>
+    <div class="group">
+      <span class="group-label">If a product is already in Stock</span>
+      <div class="seg" role="radiogroup" aria-label="If a product is already in Stock">
+        <label><input type="radio" name="mode" value="add" checked><span>Add to its count</span></label>
+        <label><input type="radio" name="mode" value="set"><span>Replace its count</span></label>
+      </div>
+    </div>
+    <p id="importCount" class="hint small"></p>
+    <ul id="importPreview" class="list import-preview"></ul>
+    <p id="importMsg" class="msg" role="alert"></p>
+    <div class="actions">
+      <span class="grow"></span>
+      <button type="button" class="btn" data-action="closeDialog">Cancel</button>
+      <button type="submit" class="btn primary" id="importBtn">Add to Stock</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" role="status" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>

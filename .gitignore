@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.tmp/
+*.log
+tools/.env
+.env
+# made by tools/build_web.js from config.json (the website copy in docs/ IS published)
+app/config.js
+
+# Claude Code preview settings (this computer only)
+.claude/
