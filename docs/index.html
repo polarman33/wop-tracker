@@ -15,10 +15,10 @@
 <link rel="icon" href="icon-192.png">
 <script>/* the chosen light/dark mode is set before anything is drawn, so the page never flashes the wrong colours */
 try { var cgT = JSON.parse(localStorage.getItem("cg_theme")); if (cgT === "light" || cgT === "dark") document.documentElement.setAttribute("data-theme", cgT); } catch (e) {}</script>
-<link rel="stylesheet" href="style.css?v=1.0.0-0f1005e9">
-<script src="config.js?v=1.0.0-0f1005e9"></script>
-<script src="update.js?v=1.0.0-0f1005e9"></script>
-<script src="db.js?v=1.0.0-0f1005e9"></script>
+<link rel="stylesheet" href="style.css?v=1.1.0-25dab6f4">
+<script src="config.js?v=1.1.0-25dab6f4"></script>
+<script src="update.js?v=1.1.0-25dab6f4"></script>
+<script src="db.js?v=1.1.0-25dab6f4"></script>
 </head>
 <body>
 <!-- Icons used around the app (drawn once, reused with <use href="#i-...">) -->
@@ -28,6 +28,7 @@ try { var cgT = JSON.parse(localStorage.getItem("cg_theme")); if (cgT === "light
   <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/></symbol>
   <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
   <symbol id="i-box" viewBox="0 0 24 24"><path d="M3.5 7.5L12 3l8.5 4.5v9L12 21l-8.5-4.5z"/><path d="M3.5 7.5L12 12l8.5-4.5M12 12v9"/></symbol>
+  <symbol id="i-trend" viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></symbol>
   <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
   <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
   <symbol id="i-cash" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9.5v5M18 9.5v5"/></symbol>
@@ -76,6 +77,7 @@ try { var cgT = JSON.parse(localStorage.getItem("cg_theme")); if (cgT === "light
       <button type="button" data-tab="home"><svg class="ic"><use href="#i-home"/></svg><span>Home</span></button>
       <button type="button" data-tab="sales"><svg class="ic"><use href="#i-tag"/></svg><span>Sales</span></button>
       <button type="button" data-tab="stock"><svg class="ic"><use href="#i-box"/></svg><span>Stock</span></button>
+      <button type="button" data-tab="profits"><svg class="ic"><use href="#i-trend"/></svg><span>Profits</span></button>
       <button type="button" data-tab="people"><svg class="ic"><use href="#i-users"/></svg><span>People</span></button>
       <button type="button" data-tab="settings"><svg class="ic"><use href="#i-gear"/></svg><span>Settings</span></button>
     </nav>
@@ -150,6 +152,30 @@ try { var cgT = JSON.parse(localStorage.getItem("cg_theme")); if (cgT === "light
     </div>
     <div id="stockSummary" class="chips m"></div>
     <div id="stockList"></div>
+  </section>
+
+  <!-- PROFITS: what things cost you vs what you sell them for -->
+  <section id="tab-profits" class="tab" hidden>
+    <div class="filters m">
+      <label class="pill-select">Show <select id="profitPeriod">
+        <option value="month">This month</option><option value="last">Last month</option><option value="year">This year</option><option value="all">All time</option></select></label>
+    </div>
+    <div class="card hero m">
+      <span class="label" id="profitLabel">Profit</span>
+      <b id="profitTotal" class="big"></b>
+      <span id="profitSub" class="muted"></span>
+    </div>
+    <div class="stats3 m">
+      <div class="card stat"><span>Sold for</span><b id="profitSales"></b></div>
+      <div class="card stat"><span>Cost you</span><b id="profitCost"></b></div>
+      <div class="card stat"><span>Profit %</span><b id="profitPct" class="plain"></b></div>
+    </div>
+    <p id="profitMissing" class="note-box m" hidden></p>
+    <div class="seg m" role="radiogroup" aria-label="What to show" id="profitView">
+      <label><input type="radio" name="pview" value="sold" checked><span>What you made</span></label>
+      <label><input type="radio" name="pview" value="prices"><span>Cost vs price</span></label>
+    </div>
+    <div id="profitList"></div>
   </section>
 
   <!-- PEOPLE: everyone who buys from you -->
@@ -346,10 +372,12 @@ try { var cgT = JSON.parse(localStorage.getItem("cg_theme")); if (cgT === "light
       <div><span>Stock worth</span><b id="prodWorth"></b></div>
     </div>
     <label class="field">Name <input name="name" maxlength="80" autocomplete="off" placeholder="Dragonfruit blue razz"></label>
-    <div class="two">
-      <label class="field">Type (optional) <input name="kind" list="kindNames" maxlength="40" autocomplete="off" placeholder="22k, Cart..."></label>
-      <label class="field">Price <input name="price" inputmode="decimal" autocomplete="off" placeholder="30.00"></label>
+    <label class="field">Type (optional) <input name="kind" list="kindNames" maxlength="40" autocomplete="off" placeholder="22k, Cart..."></label>
+    <div class="two even">
+      <label class="field">You pay (cost) <input name="cost" inputmode="decimal" autocomplete="off" placeholder="20.00"></label>
+      <label class="field">You sell it for <input name="price" inputmode="decimal" autocomplete="off" placeholder="30.00"></label>
     </div>
+    <p id="prodProfit" class="profit-line" aria-live="polite"></p>
     <datalist id="kindNames"></datalist>
     <div class="group">
       <span class="group-label">How many you have</span>
@@ -380,9 +408,10 @@ try { var cgT = JSON.parse(localStorage.getItem("cg_theme")); if (cgT === "light
     <div class="grab" aria-hidden="true"></div>
     <h2>Paste a list</h2>
     <p class="muted small">One product per line: <b>name - type - price - how many</b>. The type and how many are optional.
+      Add what you pay for one with the word <b>cost</b> (like <b>cost $20</b>) to see your profit.
       You can paste straight from a spreadsheet too (name, type, price, how many in columns).</p>
-    <pre class="example">Dragonfruit blue razz - 22k - $30 - 12
-Skywalker og - Cart - $25 - 8
+    <pre class="example">Dragonfruit blue razz - 22k - $30 - 12 - cost $20
+Skywalker og - Cart - $25 - 8 - cost $15
 Mango ice - $20</pre>
     <label class="field"><span class="sr">Your list</span><textarea name="list" rows="7" spellcheck="false" placeholder="Paste or type your list here"></textarea></label>
     <div class="group">
@@ -404,6 +433,6 @@ Mango ice - $20</pre>
 </dialog>
 
 <div id="toast" class="toast" role="status" hidden></div>
-<script src="app.js?v=1.0.0-0f1005e9"></script>
+<script src="app.js?v=1.1.0-25dab6f4"></script>
 </body>
 </html>

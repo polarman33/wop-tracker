@@ -133,16 +133,31 @@
   const deleteCustomer = (id) => call("DELETE", "/rest/v1/customers", { params: { id: "eq." + id } });
 
   // stock
-  const PRODUCT_COLS = "id,name,kind,price,in_stock,notes,created_at,sold";
+  const PRODUCT_COLS = "id,name,kind,price,in_stock,notes,created_at,sold,cost";
   const products = () => call("GET", "/rest/v1/product_summary", { params: { select: PRODUCT_COLS, order: "kind.asc,name.asc" } });
   async function saveProduct(x) {
-    const body = { name: x.name, kind: x.kind || "", price: x.price, in_stock: x.in_stock, notes: x.notes || "" };
+    const body = { name: x.name, kind: x.kind || "", price: x.price, cost: x.cost == null ? null : x.cost, in_stock: x.in_stock, notes: x.notes || "" };
     if (x.id) return one(await call("PATCH", "/rest/v1/products", { params: { id: "eq." + x.id }, body, prefer: rep }));
     return one(await call("POST", "/rest/v1/products", { body, prefer: rep }));
   }
   const deleteProduct = (id) => call("DELETE", "/rest/v1/products", { params: { id: "eq." + id } });
-  // a whole list at once: { mode: "add" | "set", products: [{ name, kind, price, in_stock }] } -> { added, updated }
+  // a whole list at once: { mode: "add" | "set", products: [{ name, kind, price, in_stock, cost }] } -> { added, updated }
   const importProducts = (p) => call("POST", "/rest/v1/rpc/import_products", { body: { p } });
+
+  // every item sold with sold_on in [from, to) (or ever, with no dates), with what it cost: for the Profits page
+  // (read 1000 at a time: Supabase hands out at most 1000 rows per request)
+  async function itemsSold(from, to) {
+    const all = [];
+    for (let off = 0; off < 200000; off += 1000) {
+      const rows = await call("GET", "/rest/v1/item_sales", {
+        params: [["select", "id,sale_id,sold_on,name,qty,unit_price,unit_cost,product_id,total,cost_total"], ["order", "id.asc"], ["limit", "1000"], ["offset", String(off)]]
+          .concat(from ? [["sold_on", "gte." + from], ["sold_on", "lt." + to]] : []),
+      });
+      all.push(...(rows || []));
+      if (!rows || rows.length < 1000) break;
+    }
+    return all;
+  }
 
   function configured() { return /^https:\/\/|^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(SB) && KEY.length > 10; }
 
@@ -151,6 +166,6 @@
     signedIn: () => !!session, uid: () => (session && session.uid) || "", email: () => (session && session.email) || "",
     members, customers, salesBetween, owingSales, latestSales, customerSales, sale, saleItems, salePayments, paymentsBetween, pastItems,
     saveSale, deleteSale, addPayment, deletePayment, saveCustomer, deleteCustomer,
-    products, saveProduct, deleteProduct, importProducts,
+    products, saveProduct, deleteProduct, importProducts, itemsSold,
   };
 })();

@@ -414,3 +414,20 @@ textarea:focus { outline: none; border-color: var(--c-cash); box-shadow: 0 0 0 4
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after, ::backdrop { animation: none !important; transition-duration: .01ms !important; }
 }
+
+/* profits */
+.two.even { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.profit-line { margin: -2px 0 12px; font-size: 14px; font-weight: 600; color: var(--muted); min-height: 1.3em; }
+.profit-line.pos { color: var(--pos); } .profit-line.neg { color: var(--neg); }
+.big.pos { color: var(--pos); } .big.neg { color: var(--neg); }
+.amt.pos { color: var(--pos); } .amt.neg { color: var(--neg); }
+.pct { display: block; font-size: 12px; font-weight: 600; color: var(--muted); text-align: right; white-space: nowrap; }
+.note-box { margin: 0 0 14px; padding: 12px 14px; border-radius: var(--r-sm); background: var(--warn-bg); color: var(--warn-text); font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+#profitView { margin-bottom: 14px; }
+@media (max-width: 380px) { .tabs button { font-size: 10.5px; } .tabs .ic { width: 40px; padding: 4px 10px; } }
+/* six tabs in the top bar: on narrower computer windows, drop the name next to the logo and tighten the tabs */
+@media (min-width: 760px) and (max-width: 980px) {
+  .brand > span:not(.logo) { display: none; }
+  .tabs { margin-left: 12px; }
+  .tabs button { padding: 8px 10px; gap: 6px; }
+}
