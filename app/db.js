@@ -140,6 +140,8 @@
     if (x.id) return one(await call("PATCH", "/rest/v1/products", { params: { id: "eq." + x.id }, body, prefer: rep }));
     return one(await call("POST", "/rest/v1/products", { body, prefer: rep }));
   }
+  // one price (and/or cost) for every product of a type: { price?, cost? }
+  const setTypePrice = (kind, body) => call("PATCH", "/rest/v1/products", { params: { kind: "eq." + kind }, body });
   const deleteProduct = (id) => call("DELETE", "/rest/v1/products", { params: { id: "eq." + id } });
   // a whole list at once: { mode: "add" | "set", products: [{ name, kind, price, in_stock, cost }] } -> { added, updated }
   const importProducts = (p) => call("POST", "/rest/v1/rpc/import_products", { body: { p } });
@@ -166,6 +168,6 @@
     signedIn: () => !!session, uid: () => (session && session.uid) || "", email: () => (session && session.email) || "",
     members, customers, salesBetween, owingSales, latestSales, customerSales, sale, saleItems, salePayments, paymentsBetween, pastItems,
     saveSale, deleteSale, addPayment, deletePayment, saveCustomer, deleteCustomer,
-    products, saveProduct, deleteProduct, importProducts, itemsSold,
+    products, saveProduct, setTypePrice, deleteProduct, importProducts, itemsSold,
   };
 })();

@@ -15,10 +15,10 @@
 <link rel="icon" href="icon-192.png">
 <script>/* the chosen light/dark mode is set before anything is drawn, so the page never flashes the wrong colours */
 try { var cgT = JSON.parse(localStorage.getItem("cg_theme")); if (cgT === "light" || cgT === "dark") document.documentElement.setAttribute("data-theme", cgT); } catch (e) {}</script>
-<link rel="stylesheet" href="style.css?v=1.1.1-e56b9b6c">
-<script src="config.js?v=1.1.1-e56b9b6c"></script>
-<script src="update.js?v=1.1.1-e56b9b6c"></script>
-<script src="db.js?v=1.1.1-e56b9b6c"></script>
+<link rel="stylesheet" href="style.css?v=1.2.0-fddb2212">
+<script src="config.js?v=1.2.0-fddb2212"></script>
+<script src="update.js?v=1.2.0-fddb2212"></script>
+<script src="db.js?v=1.2.0-fddb2212"></script>
 </head>
 <body>
 <!-- Icons used around the app (drawn once, reused with <use href="#i-...">) -->
@@ -402,6 +402,26 @@ try { var cgT = JSON.parse(localStorage.getItem("cg_theme")); if (cgT === "light
   </form>
 </dialog>
 
+<!-- ONE PRICE FOR A WHOLE TYPE -->
+<dialog id="typeDialog" class="sheet">
+  <form id="typeForm" method="dialog" novalidate>
+    <div class="grab" aria-hidden="true"></div>
+    <h2 id="typeTitle">Price for a type</h2>
+    <p id="typeHint" class="muted small"></p>
+    <div class="two even">
+      <label class="field">You pay (cost) <input name="cost" inputmode="decimal" autocomplete="off" placeholder="10.00"></label>
+      <label class="field">You sell it for <input name="price" inputmode="decimal" autocomplete="off" placeholder="20.00"></label>
+    </div>
+    <p id="typeProfit" class="profit-line" aria-live="polite"></p>
+    <p id="typeMsg" class="msg" role="alert"></p>
+    <div class="actions">
+      <span class="grow"></span>
+      <button type="button" class="btn" data-action="closeDialog">Cancel</button>
+      <button type="submit" class="btn primary" id="typeSaveBtn">Save for all</button>
+    </div>
+  </form>
+</dialog>
+
 <!-- PASTE A LIST OF PRODUCTS -->
 <dialog id="importDialog" class="sheet">
   <form id="importForm" method="dialog" novalidate>
@@ -409,10 +429,12 @@ try { var cgT = JSON.parse(localStorage.getItem("cg_theme")); if (cgT === "light
     <h2>Paste a list</h2>
     <p class="muted small">One product per line: <b>name - type - price - how many</b>. The type and how many are optional.
       Add what you pay for one with the word <b>cost</b> (like <b>cost $20</b>) to see your profit.
+      If the type already has a price (set with <b>Set price</b> on its heading in Stock), just write <b>name - type - how many</b>.
       You can paste straight from a spreadsheet too (name, type, price, how many in columns).</p>
     <pre class="example">Dragonfruit blue razz - 22k - $30 - 12 - cost $20
 Skywalker og - Cart - $25 - 8 - cost $15
-Mango ice - $20</pre>
+Mango ice - $20
+Blue razz ice - 2.5k - 10</pre>
     <label class="field"><span class="sr">Your list</span><textarea name="list" rows="7" spellcheck="false" placeholder="Paste or type your list here"></textarea></label>
     <div class="group">
       <span class="group-label">If a product is already in Stock</span>
@@ -433,6 +455,6 @@ Mango ice - $20</pre>
 </dialog>
 
 <div id="toast" class="toast" role="status" hidden></div>
-<script src="app.js?v=1.1.1-e56b9b6c"></script>
+<script src="app.js?v=1.2.0-fddb2212"></script>
 </body>
 </html>

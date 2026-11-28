@@ -6,7 +6,7 @@ home-screen app, all on one Supabase database, with the same publish-and-auto-up
 **First time:** follow [SETUP.md](SETUP.md).
 **Publishing an update:** double-click `PUSH_UPDATE.bat`.
 
-## What it does (version 1.1.1)
+## What it does (version 1.2.0)
 * **Sales:** customer, one or more items (name, how many, price each), date, who sold it, notes, and an optional pay-by date.
   Paid in full / paid some / owes it all, and how (cash, e-transfer, card, other).
 * **Payments:** add payments to a sale any time (or "Paid the rest"), remove one added by mistake.

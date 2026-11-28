@@ -365,7 +365,10 @@
         if (key !== null) html += "</ul>";
         key = k;
         const inGroup = list.filter((x) => kindKey(x.kind) === k), left = inGroup.reduce((a, x) => a + num(x.in_stock), 0);
-        html += `<p class="day">${esc(groups.get(k))}<span>· ${inGroup.length === 1 ? "1 product" : inGroup.length + " products"} · ${left} in stock</span></p><ul class="list">`;
+        const tp = typePrices(k);
+        const btn = k === "-" ? "" : `<button type="button" class="link type-price" data-action="typePrice" data-kind="${esc(k)}">${
+          tp.priceSame ? esc((tp.costSame ? "Pay " + money(tp.cost / 100) + " · " : "") + "Sell " + money(tp.price / 100)) : "Set price"}</button>`;
+        html += `<p class="day"><span class="kname">${esc(groups.get(k))}</span><span>· ${inGroup.length === 1 ? "1 product" : inGroup.length + " products"} · ${left} in stock</span>${btn}</p><ul class="list">`;
       }
       html += productRow(p);
     });
@@ -781,6 +784,75 @@
     } catch (err) { say(msg, err.message); } finally { btn.disabled = false; }
   }
 
+  // ---------------------------------------------- one price for a whole type ("all 2.5k sell for $20, we pay $10")
+  // A type's price is the price its products have (the most common one if they differ); new products of that type take it.
+  function typePrices(k) {
+    const ps = S.products.filter((p) => kindKey(p.kind) === k);
+    const common = (vals) => { const m = new Map(); vals.forEach((v) => m.set(v, (m.get(v) || 0) + 1)); let best = null, n = 0; m.forEach((c, v) => { if (c > n) { n = c; best = v; } }); return { value: best, one: m.size === 1 }; };
+    const pr = common(ps.map((p) => cents(p.price))), withCost = ps.filter((p) => p.cost != null), co = common(withCost.map((p) => cents(p.cost)));
+    return { ps, price: pr.value, cost: co.value, priceSame: ps.length > 0 && pr.one, costSame: ps.length > 0 && withCost.length === ps.length && co.one };
+  }
+  const typeForm = $("#typeForm");
+  function openTypePrice(k) {
+    const t = typePrices(k);
+    if (!t.ps.length) return;
+    S.typeKey = k;
+    const label = String(t.ps[0].kind || "").trim();
+    typeForm.reset(); $("#typeMsg").textContent = "";
+    $("#typeTitle").textContent = "Price for all " + label;
+    const f = typeForm.elements;
+    if (t.price != null) f.price.value = (t.price / 100).toFixed(2);
+    if (t.cost != null) f.cost.value = (t.cost / 100).toFixed(2);
+    const n = t.ps.length;
+    $("#typeHint").textContent = (n === 1 ? "Sets it for the 1 product in " + label : "Sets it for all " + n + " products in " + label) + ". New " + label + " products get it too."
+      + (!t.priceSame || (t.cost != null && !t.costSame) ? " Right now they don't all match; saving gives every one these prices." : "")
+      + " Sales already made keep their prices.";
+    updateTypeProfit();
+    openDlg($("#typeDialog"));
+  }
+  function updateTypeProfit() {
+    const f = typeForm.elements, line = $("#typeProfit");
+    const cost = toCents(f.cost.value, { allowZero: true, max: 1e9 }), price = toCents(f.price.value, { allowZero: true, max: 1e9 });
+    line.className = "profit-line";
+    if (!f.cost.value.trim() || cost == null || price == null) { line.textContent = f.cost.value.trim() ? "" : "Type what you pay for one to see your profit."; return; }
+    const each = price - cost, t = typePrices(S.typeKey), count = t.ps.reduce((a, p) => a + num(p.in_stock), 0);
+    line.classList.add(each < 0 ? "neg" : "pos");
+    line.textContent = (each < 0 ? `You lose ${money(-each / 100)} on each one.` : `Profit: ${money(each / 100)} on each one (${pctText(each, price)} of the price).`)
+      + (count > 1 && each > 0 ? ` ${money((each * count) / 100)} on the ${count} you have.` : "");
+  }
+  async function saveTypePrice(ev) {
+    ev.preventDefault();
+    const msg = $("#typeMsg"), f = typeForm.elements, t = typePrices(S.typeKey);
+    if (!t.ps.length) { closeDlg($("#typeDialog")); return; }
+    const price = toCents(f.price.value, { allowZero: true, max: 1e9 });
+    if (price == null) { say(msg, "Type what you sell one for, like 20 or 20.00."); return; }
+    const costTxt = f.cost.value.trim(), cost = costTxt ? toCents(costTxt, { allowZero: true, max: 1e9 }) : null;
+    if (costTxt && cost == null) { say(msg, "Type what you pay for one, like 10 or 10.00 (or leave it empty)."); return; }
+    const body = { price: centsToNum(price) };
+    if (cost != null) body.cost = centsToNum(cost);
+    const btn = $("#typeSaveBtn"); btn.disabled = true;
+    try {
+      for (const kind of new Set(t.ps.map((p) => p.kind))) await DB.setTypePrice(kind, body);   // each spelling of the type ("2.5k", "2.5K")
+      msg.textContent = "";
+      closeDlg($("#typeDialog"));
+      const label = String(t.ps[0].kind || "").trim();
+      toast(`All ${label} now sell for ${money(price / 100)}` + (cost != null ? ` (you pay ${money(cost / 100)}).` : "."));
+      await refreshAll();
+    } catch (err) { say(msg, err.message); } finally { btn.disabled = false; }
+  }
+  // adding a product: fill in its type's price and cost (unless you've typed your own)
+  function fillFromType() {
+    if (S.openProductId) return;
+    const f = prodForm.elements, k = kindKey(f.kind.value.trim());
+    const t = k === "-" ? null : typePrices(k);
+    [["price", t && t.price], ["cost", t && t.cost]].forEach(([n, v]) => {
+      const el = f[n], auto = el.dataset.auto || "";
+      if (el.value.trim() && el.value !== auto) return;              // typed by hand: keep it
+      el.value = v == null ? "" : (v / 100).toFixed(2);
+      el.dataset.auto = el.value;
+    });
+  }
+
   // ---------------------------------------------- one product: add or change it
   const prodForm = $("#productForm");
   function fillProduct(id) {
@@ -805,6 +877,7 @@
   }
   function openProduct(id) {
     prodForm.reset(); $("#productMsg").textContent = "";
+    prodForm.elements.price.dataset.auto = ""; prodForm.elements.cost.dataset.auto = "";
     const kinds = Array.from(new Set(S.products.map((x) => String(x.kind || "").trim()).filter(Boolean)));
     $("#kindNames").innerHTML = kinds.map((k) => `<option value="${esc(k)}"></option>`).join("");
     if (id) { if (!fillProduct(id)) return; }
@@ -816,6 +889,7 @@
       prodForm.elements.in_stock.value = "0";
       updateProdProfit();
       if (S.kindFilter !== "all" && S.kindFilter !== "-") { const k = kinds.find((x) => kindKey(x) === S.kindFilter); if (k) prodForm.elements.kind.value = k; }
+      fillFromType(); updateProdProfit();
     }
     openDlg($("#productDialog"));
     if (!id) setTimeout(() => prodForm.elements.name.focus(), 80);
@@ -880,7 +954,7 @@
       .map((x) => x.trim()).filter(Boolean);
     const name = parts.shift() || "";
     const hasDollar = parts.some((x) => PRICE_RE.test(x));
-    let price = null, qty = null, cost = null, error = "";
+    let price = null, qty = null, cost = null, error = "", plain = "";
     const kinds = [];
     for (const part of parts) {
       if (error) break;
@@ -895,7 +969,7 @@
         if (qty != null) error = "it has two counts";
         else if ((qty = wholeCount(qm[1])) == null) error = `check the count "${part}"`;
       } else if (PLAIN_RE.test(part)) {
-        if (!hasDollar && price == null) price = toCents(part, { allowZero: true, max: 1e9 });
+        if (!hasDollar && price == null) { price = toCents(part, { allowZero: true, max: 1e9 }); plain = part; }
         else if (qty == null && wholeCount(part) != null) qty = wholeCount(part);
         else error = `"${part}" doesn't look like a price or a count`;
       } else if (/^(?:our\s+)?(?:cost|costs|paid)\b/i.test(part)) error = `check the cost "${part}" (like cost $20)`;
@@ -905,7 +979,7 @@
     const kind = kinds.join(" - ");
     if (!error && name.length > 80) error = "the name is too long (80 letters at most)";
     if (!error && kind.length > 40) error = "the type is too long (40 letters at most)";
-    return { name, kind, price, qty, cost, error };
+    return { name, kind, price, qty, cost, error, plain };
   }
   function readImport() {
     const mode = getRadio(importForm, "mode") === "set" ? "set" : "add";
@@ -914,6 +988,13 @@
       const r = parseLine(raw);
       if (!r) return;
       const existing = findByNameKind(r.name, r.kind);
+      // the type has a price: "Blue razz - 2.5k - 10" means 10 of them at the 2.5k price
+      const t = r.error || !lc(r.kind) ? null : typePrices(kindKey(r.kind));
+      if (t && t.price != null) {
+        if (r.plain && r.qty == null && wholeCount(r.plain) != null) { r.qty = wholeCount(r.plain); r.price = null; }
+        if (r.price == null && !existing) { r.price = t.price; r.typePrice = true; }
+        if (r.cost == null && !existing && t.cost != null) r.cost = t.cost;
+      }
       if (!r.error && r.price == null && !existing) r.error = "no price (like $30)";
       if (r.error) { bad.push({ n: i + 1, raw: raw.trim(), error: r.error }); return; }
       const key = lc(r.name) + "|" + lc(r.kind), was = merged.get(key);
@@ -932,7 +1013,7 @@
       + rows.map((r) => {
         const label = r.kind ? r.name + " - " + r.kind : r.name, ex = r.existing;
         const priceC = r.price != null ? r.price : cents(ex.price), costC = r.cost != null ? r.cost : ex && ex.cost != null ? cents(ex.cost) : null;
-        const priceTxt = money(priceC / 100) + (costC == null ? "" : " · cost " + money(costC / 100) + " · " + (priceC - costC < 0 ? "loses " + money((costC - priceC) / 100) : "profit " + money((priceC - costC) / 100)));
+        const priceTxt = money(priceC / 100) + (r.typePrice ? " (" + r.kind + " price)" : "") + (costC == null ? "" : " · cost " + money(costC / 100) + " · " + (priceC - costC < 0 ? "loses " + money((costC - priceC) / 100) : "profit " + money((priceC - costC) / 100)));
         let countTxt;
         if (!ex) countTxt = (r.qty || 0) + " in stock";
         else if (r.qty == null) countTxt = "count stays " + num(ex.in_stock);
@@ -994,6 +1075,7 @@
     addItemRow: () => { $("#itemRows").insertAdjacentHTML("beforeend", itemRowHtml(null)); updateSaleForm(); const rows = $$("#itemRows .item-row"); $('[data-f="name"]', rows[rows.length - 1]).focus(); },
     removeItemRow: (b) => { if ($$("#itemRows .item-row").length > 1) { b.closest(".item-row").remove(); updateSaleForm(); } },
     closeDialog: (b) => closeDlg(b.closest("dialog")),
+    typePrice: (b) => openTypePrice(b.dataset.kind),
     editSale: () => { if (S.sale) openSaleForm(S.sale); },
     openSaleCustomer: () => { if (S.sale) openCustomer(S.sale.customer_id); },
     payRest: () => { if (S.sale) addPayment(Math.round(num(S.sale.owed) * 100)); },
@@ -1048,7 +1130,9 @@
   $("#stockFilter").addEventListener("change", (ev) => { S.stockFilter = ev.target.value; renderStock(true); });
   $("#kindFilter").addEventListener("change", (ev) => { S.kindFilter = ev.target.value; renderStock(true); });
   prodForm.addEventListener("submit", saveProduct);
-  prodForm.addEventListener("input", updateProdProfit);
+  prodForm.addEventListener("input", (ev) => { if (ev.target.name === "kind") fillFromType(); updateProdProfit(); });
+  typeForm.addEventListener("input", updateTypeProfit);
+  typeForm.addEventListener("submit", saveTypePrice);
   $("#profitPeriod").addEventListener("change", (ev) => { S.profitPeriod = ev.target.value; LS.set("wt_pperiod", S.profitPeriod); renderProfits(true); });
   $("#profitView").addEventListener("change", (ev) => { if (ev.target.name === "pview") { S.profitView = ev.target.value; renderProfits(true); } });
   importForm.addEventListener("input", updateImport);

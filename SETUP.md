@@ -100,6 +100,9 @@ branch**, Branch = **main**, folder **/docs**, **Save**. After a minute it shows
   `cost $20` to a line when you paste a list: `Dragonfruit blue razz - 22k - $30 - 22 - cost $20`).
   The Profits tab then shows what you made this month, last month, this year or all time (sold for, cost, profit,
   profit %), per product, plus **Cost vs price** for every product and what your stock would make if it all sold.
+  * **One price for a whole type:** tap **Set price** on a type's heading in Stock (like `2.5k`) and type what you
+    pay and what you sell it for. Every product of that type gets it, and new products of that type fill it in by
+    themselves, so a pasted line can be just `Blue razz ice - 2.5k - 10` (10 in stock at the 2.5k price).
   * Each sale remembers the cost at the time it was made, so changing a cost later doesn't change old profits.
     Sales made before you entered a cost pick it up when you enter it.
   * Items typed into a sale by hand (not picked from Stock) have no cost, so they're listed but not counted.
