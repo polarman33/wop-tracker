@@ -275,7 +275,9 @@
       (S.seller === "all" || s.sold_by === S.seller));
   }
   function renderSales(enter) {
-    $("#monthLabel").textContent = monthName(S.month);
+    // small phones get the short month ("Nov 2026") so it fits next to the New sale button
+    $("#monthLabel").textContent = innerWidth < 380 ? S.month.toLocaleDateString("en-CA", { month: "short", year: "numeric" }) : monthName(S.month);
+    $("#monthLabel").title = monthName(S.month);
     const sel = $("#sellerFilter");
     sel.innerHTML = `<option value="all">Anyone</option>` + S.members.map((m) => `<option value="${esc(m.user_id)}">${esc(m.name)}</option>`).join("");
     if (S.seller !== "all" && !S.members.some((m) => m.user_id === S.seller)) S.seller = "all";

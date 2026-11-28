@@ -1,5 +1,5 @@
 /* Wop Tracker service worker: the newest published files always win when online; cached copies keep the app opening offline. */
-const V = "cg-budgeting-1.0.0-a80b7530";
+const V = "cg-budgeting-1.0.0-0f1005e9";
 const CORE = ["./", "index.html", "style.css", "app.js", "db.js", "update.js", "config.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(V).then((c) => Promise.all(CORE.map((u) => fetch(new Request(u, { cache: "reload" })).then((r) => (r.ok ? c.put(u, r) : null)).catch(() => null)))).then(() => self.skipWaiting()));
