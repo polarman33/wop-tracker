@@ -1,7 +1,7 @@
 {
   "name": "cg-budgeting",
   "productName": "Wop Tracker",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Wop Tracker - who bought what, and who owes",
   "author": "Wop Tracker",
   "main": "main.js",
