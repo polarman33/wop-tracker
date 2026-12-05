@@ -112,7 +112,7 @@
   const shortDay = (s) => toDate(s).toLocaleDateString("en-CA", { month: "short", day: "numeric", year: String(s).slice(0, 4) === String(new Date().getFullYear()) ? undefined : "numeric" });
 
   // ------------------------------------------------------------------ state
-  const TABS = ["home", "sales", "stock", "profits", "people", "settings"];
+  const TABS = ["home", "sales", "stock", "prices", "profits", "people", "settings"];
   const S = {
     tab: LS.get("wt_tab", "home"), month: monthStart(new Date()),
     members: [], customers: [], monthSales: [], nowSales: [], owing: [], recent: [], nowPayments: [], me: null,
@@ -120,9 +120,11 @@
     search: "", status: "all", seller: "all", peopleSearch: "", peopleFilter: "all",
     pastItems: null, openSaleId: "", openCustomerId: "", sale: null, saleItems: [], salePayments: [], editing: null,
     products: [], stockSearch: "", stockFilter: "all", kindFilter: "all", openProductId: "", editOrig: {},
+    priceSearch: "", priceType: "all", priceSort: LS.get("wt_psort", "type"),
     profitPeriod: LS.get("wt_pperiod", "month"), profitView: "sold", profitItems: null, profitKey: "", profitLoading: false,
   };
   if (!["month", "last", "year", "all"].includes(S.profitPeriod)) S.profitPeriod = "month";
+  if (!["type", "name", "price-asc", "price-desc"].includes(S.priceSort)) S.priceSort = "type";
   if (!TABS.includes(S.tab)) S.tab = "home";
   const memberName = (id) => { const m = S.members.find((x) => x.user_id === id); return m ? m.name : "Someone"; };
   const isOverdue = (s) => num(s.owed) > 0 && s.due_on && String(s.due_on).slice(0, 10) < today();
@@ -203,6 +205,7 @@
     if (S.tab === "home") renderHome(enter);
     if (S.tab === "sales") renderSales(enter);
     if (S.tab === "stock") renderStock(enter);
+    if (S.tab === "prices") renderPrices(enter);
     if (S.tab === "profits") renderProfits(enter);
     if (S.tab === "people") renderPeople(enter);
     if (S.tab === "settings") renderSettings(enter);
@@ -211,6 +214,9 @@
   function goTab(tab) {
     if (!TABS.includes(tab)) return;
     if (tab === S.tab) { window.scrollTo(0, 0); return; }
+    // Profits adds up item costs from the database. Invalidate it on every visit so a cost change made on another
+    // page shows up here straight away instead of being read from an old snapshot.
+    if (tab === "profits") { S.profitItems = null; S.profitKey = ""; }
     S.tab = tab; LS.set("wt_tab", tab);
     render(true); window.scrollTo(0, 0);
   }
@@ -376,6 +382,59 @@
     if (enter) stagger($$("#stockSummary .chip, #stockList li"));
   }
 
+  // ---------------------------------------------- the Prices page (what to show a customer: names and prices only)
+  const priceName = (a, b) => lc(productLabel(a)).localeCompare(lc(productLabel(b)), undefined, { numeric: true });
+  const priceCents = (p) => cents(p.price);
+  function pricesFiltered() {
+    const q = lc(S.priceSearch);
+    return S.products.filter((p) =>
+      (!q || lc(productLabel(p)).includes(q)) &&
+      (S.priceType === "all" || kindKey(p.kind) === S.priceType));
+  }
+  function pricesSorted(list) {
+    const rows = list.slice();
+    if (S.priceSort === "price-asc") return rows.sort((a, b) => priceCents(a) - priceCents(b) || priceName(a, b));
+    if (S.priceSort === "price-desc") return rows.sort((a, b) => priceCents(b) - priceCents(a) || priceName(a, b));
+    if (S.priceSort === "name") return rows.sort(priceName);
+    return rows.sort((a, b) => {
+      const ka = lc(a.kind), kb = lc(b.kind);
+      if (ka !== kb) return !ka ? 1 : !kb ? -1 : ka.localeCompare(kb, undefined, { numeric: true });
+      return priceName(a, b);
+    });
+  }
+  function priceRow(p) {
+    const kind = String(p.kind || "").trim();
+    return `<li><div class="grow"><div class="title">${esc(p.name)}</div>${kind ? `<div class="sub">${esc(kind)}</div>` : ""}</div>
+      <div class="right"><div class="amt price-tag">${money(p.price)}</div></div></li>`;
+  }
+  function renderPrices(enter) {
+    const groups = new Map();
+    stockSorted().forEach((p) => { const k = kindKey(p.kind); if (!groups.has(k)) groups.set(k, String(p.kind || "").trim() || "No type"); });
+    if (S.priceType !== "all" && !groups.has(S.priceType)) S.priceType = "all";
+    $("#priceType").innerHTML = `<option value="all">All</option>` + Array.from(groups).map(([k, label]) => `<option value="${esc(k)}">${esc(label)}</option>`).join("");
+    $("#priceType").value = S.priceType;
+    $("#priceSort").value = S.priceSort;
+    const list = pricesSorted(pricesFiltered());
+    $("#pricesNote").textContent = list.length
+      ? (list.length === 1 ? "1 product" : list.length + " products") + " · prices only, so you can show a customer."
+      : (S.products.length ? "Nothing matches that." : "Nothing in Stock yet. Add products in Stock, and their prices show here.");
+    if (!list.length) { $("#priceList").innerHTML = ""; return; }
+    let html = "";
+    if (S.priceSort === "type") {
+      let key = null;
+      list.forEach((p) => {
+        const k = kindKey(p.kind);
+        if (k !== key) { if (key !== null) html += "</ul>"; key = k; html += `<p class="day">${esc(groups.get(k))}</p><ul class="list card">`; }
+        html += priceRow(p);
+      });
+      html += "</ul>";
+    } else {
+      html = `<ul class="list card">` + list.map(priceRow).join("") + `</ul>`;
+    }
+    $("#priceList").innerHTML = html;
+    if (enter) stagger($$("#priceList li"));
+  }
+
   // ---------------------------------------------- the Profits page
   // profit = what items sold for - what they cost you. Only items with a known cost count (picked from Stock, with a
   // cost entered); the rest are listed so the cost can be added. Counted when the sale is made, paid or not.
@@ -402,11 +461,11 @@
       const pr = it.product_id ? S.products.find((x) => x.id === it.product_id) : null;
       const key = pr ? "p:" + pr.id : "n:" + lc(it.name);
       let g = groups.get(key);
-      if (!g) groups.set(key, (g = { key, product: pr, label: pr ? productLabel(pr) : String(it.name).trim(), qty: 0, salesC: 0, knownSalesC: 0, costC: 0, unknownQty: 0, unknownC: 0 }));
+      if (!g) groups.set(key, (g = { key, product: pr, label: pr ? productLabel(pr) : String(it.name).trim(), qty: 0, salesC: 0, knownQty: 0, knownSalesC: 0, costC: 0, unknownQty: 0, unknownC: 0 }));
       const t = cents(it.total);
       g.qty += num(it.qty); g.salesC += t;
       if (it.cost_total == null) { g.unknownQty += num(it.qty); g.unknownC += t; }
-      else { g.knownSalesC += t; g.costC += cents(it.cost_total); }
+      else { g.knownQty += num(it.qty); g.knownSalesC += t; g.costC += cents(it.cost_total); }
     }
     return Array.from(groups.values()).map((g) => Object.assign(g, { profitC: g.knownSalesC - g.costC }));
   }
@@ -450,7 +509,7 @@
     if (S.profitView === "sold") {
       const list = groups.slice().sort((a, b) => (b.knownSalesC ? 1 : 0) - (a.knownSalesC ? 1 : 0) || b.profitC - a.profitC || b.salesC - a.salesC);
       html = list.length ? `<ul class="list card m">` + list.map((g) => {
-        const known = g.knownSalesC > 0 || g.costC > 0, kq = g.qty - g.unknownQty;
+        const known = g.knownQty > 0, kq = g.qty - g.unknownQty;
         // per item (an average if it sold at different prices): "$30.00 each, cost $20.00"
         const sub = money(g.salesC / 100 / g.qty) + " each" + (known && kq > 0 ? ", cost " + money(g.costC / 100 / kq) : "")
           + (g.unknownQty && known ? " · " + qtyText(g.unknownQty) + " with no cost" : "");
@@ -1053,6 +1112,124 @@
     } catch (err) { say(msg, err.message); } finally { btn.disabled = false; }
   }
 
+  // ---------------------------------------------- export: stock (spreadsheet or plain text) and the price list
+  const exportForm = $("#exportForm");
+  const csvRows = (rows) => {
+    const cell = (v) => { const s = String(v == null ? "" : v); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    return "\uFEFF" + rows.map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";   // the BOM makes Excel read it as UTF-8
+  };
+  const slugify = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "all";
+  function downloadText(name, text, mime) {
+    try {
+      const url = URL.createObjectURL(new Blob([text], { type: mime }));
+      const a = document.createElement("a");
+      a.href = url; a.download = name; a.rel = "noopener"; a.style.display = "none";
+      document.body.appendChild(a); a.click();
+      setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 1500);
+      return true;
+    } catch (e) { toast("Couldn't make the file: " + (e && e.message ? e.message : e)); return false; }
+  }
+  function stockCsvText(products) {
+    const rows = [["Type", "Name", "Price", "Cost", "Profit each", "In stock", "Stock value"]];
+    for (const p of products) {
+      const priceC = cents(p.price), costC = p.cost == null ? null : cents(p.cost);
+      rows.push([String(p.kind || "").trim(), p.name, (priceC / 100).toFixed(2), costC == null ? "" : (costC / 100).toFixed(2),
+        costC == null ? "" : ((priceC - costC) / 100).toFixed(2), String(num(p.in_stock)), ((priceC * num(p.in_stock)) / 100).toFixed(2)]);
+    }
+    return csvRows(rows);
+  }
+  function pricesCsvText(products) {
+    const rows = [["Type", "Name", "Price"]];
+    for (const p of products) rows.push([String(p.kind || "").trim(), p.name, (cents(p.price) / 100).toFixed(2)]);
+    return csvRows(rows);
+  }
+  function stockPlainText(products, label) {
+    const units = products.reduce((a, p) => a + num(p.in_stock), 0);
+    const worthC = products.reduce((a, p) => a + cents(p.price) * num(p.in_stock), 0);
+    const out = products.filter((p) => stockState(p) === "out"), low = products.filter((p) => stockState(p) === "low");
+    const L = [];
+    L.push("WOP TRACKER — STOCK" + (label ? " (" + label + ")" : ""));
+    L.push(toDate(today()).toLocaleDateString("en-CA", { weekday: "long", year: "numeric", month: "long", day: "numeric" }));
+    L.push(products.length + (products.length === 1 ? " product" : " products") + " · " + units + " in stock · worth " + money(worthC / 100));
+    if (out.length) L.push("OUT OF STOCK: " + out.map((p) => p.name).join(", "));
+    if (low.length) L.push("RUNNING LOW: " + low.map((p) => p.name).join(", "));
+    L.push("");
+    const groups = new Map();
+    products.forEach((p) => { const k = kindKey(p.kind); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); });
+    groups.forEach((ps) => {
+      L.push((String(ps[0].kind || "").trim() || "No type").toUpperCase());
+      ps.forEach((p) => {
+        const st = stockState(p);
+        L.push("  " + p.name + " — " + money(p.price) + " — " + num(p.in_stock) + " left" + (st === "out" ? "  [OUT OF STOCK]" : st === "low" ? "  [running low]" : ""));
+      });
+      L.push("");
+    });
+    return L.join("\r\n");
+  }
+  // what the export dialog's choices add up to
+  function exportSelection() {
+    const scope = $("#exportScope").value || "all";
+    let products = stockSorted(), label = "";
+    if (scope === "out") { products = products.filter((p) => stockState(p) === "out"); label = "Out of stock"; }
+    else if (scope === "low") { products = products.filter((p) => stockState(p) === "low"); label = "Running low"; }
+    else if (scope.indexOf("kind:") === 0) {
+      const k = scope.slice(5);
+      products = products.filter((p) => kindKey(p.kind) === k);
+      label = String((products[0] && products[0].kind) || "").trim() || "No type";
+    }
+    return { scope, products, label, display: label || "Everything" };
+  }
+  function updateExportHint() {
+    const { products, display } = exportSelection();
+    const fmt = getRadio(exportForm, "format") || "csv";
+    const units = products.reduce((a, p) => a + num(p.in_stock), 0);
+    $("#exportHint").textContent = !products.length ? "There's nothing in " + display.toLowerCase() + " to export."
+      : display + ": " + products.length + (products.length === 1 ? " product" : " products") + ", " + units + " in stock. "
+        + (fmt === "csv" ? "A spreadsheet with price, cost and how many." : "A plain-text list to read or paste; anything out of stock is marked.");
+  }
+  function openExport() {
+    exportForm.reset(); setRadio(exportForm, "format", "csv");
+    $("#exportMsg").textContent = "";
+    const groups = new Map();
+    stockSorted().forEach((p) => { const k = kindKey(p.kind); if (!groups.has(k)) groups.set(k, String(p.kind || "").trim() || "No type"); });
+    const outN = S.products.filter((p) => stockState(p) === "out").length, lowN = S.products.filter((p) => stockState(p) === "low").length;
+    let opts = `<option value="all">Everything (${S.products.length})</option>`;
+    if (outN) opts += `<option value="out">Out of stock (${outN})</option>`;
+    if (lowN) opts += `<option value="low">Running low (${lowN})</option>`;
+    groups.forEach((label, k) => {
+      const n = S.products.filter((p) => kindKey(p.kind) === k).length;
+      opts += `<option value="kind:${esc(k)}">${esc(label)} (${n})</option>`;
+    });
+    $("#exportScope").innerHTML = opts;
+    let want = "all";
+    if (S.stockFilter === "out" && outN) want = "out";
+    else if (S.stockFilter === "low" && lowN) want = "low";
+    else if (S.kindFilter !== "all" && groups.has(S.kindFilter)) want = "kind:" + S.kindFilter;
+    $("#exportScope").value = want;
+    updateExportHint();
+    openDlg($("#exportDialog"));
+  }
+  function doExport(ev) {
+    ev.preventDefault();
+    const msg = $("#exportMsg"), { products, label, display } = exportSelection();
+    const fmt = getRadio(exportForm, "format") || "csv";
+    if (!products.length) { say(msg, "There's nothing to export there."); return; }
+    const base = "stock-" + slugify(display) + "-" + today();
+    const ok = fmt === "csv"
+      ? downloadText(base + ".csv", stockCsvText(products), "text/csv;charset=utf-8")
+      : downloadText(base + ".txt", stockPlainText(products, label), "text/plain;charset=utf-8");
+    if (!ok) return;
+    msg.textContent = "";
+    closeDlg($("#exportDialog"));
+    toast("Exported " + (products.length === 1 ? "1 product" : products.length + " products") + " (" + (fmt === "csv" ? "spreadsheet" : "plain text") + ").");
+  }
+  function exportPrices() {
+    const list = pricesSorted(pricesFiltered());
+    if (!list.length) { toast(S.products.length ? "Nothing to export there." : "Nothing in Stock yet."); return; }
+    if (downloadText("price-list-" + today() + ".csv", pricesCsvText(list), "text/csv;charset=utf-8"))
+      toast("Exported " + (list.length === 1 ? "1 price" : list.length + " prices") + ".");
+  }
+
   // ------------------------------------------------------------------ events
   const actions = {
     prevMonth: () => { S.month = addMonths(S.month, -1); load(false, true); },
@@ -1061,6 +1238,8 @@
     newCustomer: () => openCustomer(null),
     newProduct: () => openProduct(null),
     importProducts: () => openImport(),
+    exportStock: () => openExport(),
+    exportPrices: () => exportPrices(),
     stockMinus: () => stepStock(-1),
     stockPlus: () => stepStock(1),
     newSaleForProduct: () => { const p = S.products.find((x) => x.id === S.openProductId); if (p) openSaleForm(null, "", p); },
@@ -1129,6 +1308,12 @@
   $("#stockSearch").addEventListener("input", (ev) => { S.stockSearch = ev.target.value; renderStock(false); });
   $("#stockFilter").addEventListener("change", (ev) => { S.stockFilter = ev.target.value; renderStock(true); });
   $("#kindFilter").addEventListener("change", (ev) => { S.kindFilter = ev.target.value; renderStock(true); });
+  $("#priceSearch").addEventListener("input", (ev) => { S.priceSearch = ev.target.value; renderPrices(false); });
+  $("#priceType").addEventListener("change", (ev) => { S.priceType = ev.target.value; renderPrices(true); });
+  $("#priceSort").addEventListener("change", (ev) => { S.priceSort = ev.target.value; LS.set("wt_psort", S.priceSort); renderPrices(true); });
+  exportForm.addEventListener("input", updateExportHint);
+  exportForm.addEventListener("change", updateExportHint);
+  exportForm.addEventListener("submit", doExport);
   prodForm.addEventListener("submit", saveProduct);
   prodForm.addEventListener("input", (ev) => { if (ev.target.name === "kind") fillFromType(); updateProdProfit(); });
   typeForm.addEventListener("input", updateTypeProfit);

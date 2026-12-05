@@ -425,14 +425,23 @@ textarea:focus { outline: none; border-color: var(--c-cash); box-shadow: 0 0 0 4
 .note-box { margin: 0 0 14px; padding: 12px 14px; border-radius: var(--r-sm); background: var(--warn-bg); color: var(--warn-text); font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
 #profitView { margin-bottom: 14px; }
 @media (max-width: 380px) { .tabs button { font-size: 10.5px; } .tabs .ic { width: 40px; padding: 4px 10px; } }
-/* six tabs in the top bar: on narrower computer windows, drop the name next to the logo and tighten the tabs */
-@media (min-width: 760px) and (max-width: 980px) {
+/* seven tabs in the top bar: on narrower computer windows, drop the name next to the logo and tighten the tabs */
+@media (min-width: 760px) and (max-width: 1120px) {
   .brand > span:not(.logo) { display: none; }
   .tabs { margin-left: 12px; }
   .tabs button { padding: 8px 10px; gap: 6px; }
+  .tabs button > span { display: none; }   /* seven tabs: icons only until there is room for the names */
 }
 
 /* a type heading in Stock: name, counts, and its price on the right ("Set price") */
 #stockList .day { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 6px; }
 #stockList .day span { margin-left: 0; }
 #stockList .day .type-price { margin-left: auto; font-size: 13px; padding: 6px 0; white-space: nowrap; }
+
+/* prices: the customer-facing list — roomy rows and a big, readable price */
+#priceList .list.card { padding: 6px 0; }
+#priceList .list.card li { padding: 16px; }
+#priceList .list.card li + li::before { left: 16px; right: 16px; }
+#priceList .day { text-transform: none; letter-spacing: 0; font-size: 15px; }
+#priceList .right { flex: 0 0 auto; }
+.price-tag { font-size: 18px; font-weight: 800; letter-spacing: -.01em; }

@@ -1,1 +1,1 @@
-window.CG_CONFIG={"url":"https://wsottqekvhvshcvyxmrv.supabase.co","key":"sb_publishable_2I2u5ZV5i2eE9U2aCeEE4w_7USYQB0y","version":"1.2.0","build":"1.2.0-fddb2212","currency":"CAD","loginDomain":"cgbudgeting.app"};
+window.CG_CONFIG={"url":"https://wsottqekvhvshcvyxmrv.supabase.co","key":"sb_publishable_2I2u5ZV5i2eE9U2aCeEE4w_7USYQB0y","version":"1.2.0","build":"1.2.0-4c359967","currency":"CAD","loginDomain":"cgbudgeting.app"};

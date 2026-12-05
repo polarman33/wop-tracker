@@ -40,6 +40,8 @@ try { var cgT = JSON.parse(localStorage.getItem("cg_theme")); if (cgT === "light
   <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z"/></symbol>
   <symbol id="i-auto" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></symbol>
+  <symbol id="i-price" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M15 9.2c0-1.1-1.3-1.7-3-1.7s-3 .6-3 1.7 1.3 1.5 3 1.8 3 .7 3 1.8-1.3 1.7-3 1.7-3-.6-3-1.7"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 21h16"/></symbol>
 </svg>
 
 <!-- sign in -->
@@ -74,12 +76,13 @@ try { var cgT = JSON.parse(localStorage.getItem("cg_theme")); if (cgT === "light
   <header class="topbar">
     <div class="brand"><span class="logo sm" aria-hidden="true">WT</span><span>WOP TRACKER</span></div>
     <nav class="tabs" aria-label="Sections">
-      <button type="button" data-tab="home"><svg class="ic"><use href="#i-home"/></svg><span>Home</span></button>
-      <button type="button" data-tab="sales"><svg class="ic"><use href="#i-tag"/></svg><span>Sales</span></button>
-      <button type="button" data-tab="stock"><svg class="ic"><use href="#i-box"/></svg><span>Stock</span></button>
-      <button type="button" data-tab="profits"><svg class="ic"><use href="#i-trend"/></svg><span>Profits</span></button>
-      <button type="button" data-tab="people"><svg class="ic"><use href="#i-users"/></svg><span>People</span></button>
-      <button type="button" data-tab="settings"><svg class="ic"><use href="#i-gear"/></svg><span>Settings</span></button>
+      <button type="button" data-tab="home" aria-label="Home"><svg class="ic"><use href="#i-home"/></svg><span>Home</span></button>
+      <button type="button" data-tab="sales" aria-label="Sales"><svg class="ic"><use href="#i-tag"/></svg><span>Sales</span></button>
+      <button type="button" data-tab="stock" aria-label="Stock"><svg class="ic"><use href="#i-box"/></svg><span>Stock</span></button>
+      <button type="button" data-tab="prices" aria-label="Prices"><svg class="ic"><use href="#i-price"/></svg><span>Prices</span></button>
+      <button type="button" data-tab="profits" aria-label="Profits"><svg class="ic"><use href="#i-trend"/></svg><span>Profits</span></button>
+      <button type="button" data-tab="people" aria-label="People"><svg class="ic"><use href="#i-users"/></svg><span>People</span></button>
+      <button type="button" data-tab="settings" aria-label="Settings"><svg class="ic"><use href="#i-gear"/></svg><span>Settings</span></button>
     </nav>
     <div class="head-actions">
       <button type="button" class="theme-btn" id="themeBtn" data-action="toggleTheme" aria-label="Switch to dark mode"><svg class="ic"><use href="#i-moon"/></svg></button>
@@ -149,9 +152,29 @@ try { var cgT = JSON.parse(localStorage.getItem("cg_theme")); if (cgT === "light
         <option value="all">Everything</option><option value="in">In stock</option><option value="low">Running low</option><option value="out">Out of stock</option></select></label>
       <label class="pill-select">Type <select id="kindFilter"></select></label>
       <button type="button" class="btn small-btn" data-action="importProducts"><svg class="ic"><use href="#i-list"/></svg>Paste a list</button>
+      <button type="button" class="btn small-btn" data-action="exportStock"><svg class="ic"><use href="#i-download"/></svg>Export</button>
     </div>
     <div id="stockSummary" class="chips m"></div>
     <div id="stockList"></div>
+  </section>
+
+  <!-- PRICES: the customer-facing list. Only what to sell each product for, no costs or counts. -->
+  <section id="tab-prices" class="tab" hidden>
+    <div class="toolbar m">
+      <label class="search grow"><svg class="ic"><use href="#i-search"/></svg><input id="priceSearch" type="search" placeholder="Search products" autocomplete="off"></label>
+      <button type="button" class="btn" data-action="exportPrices"><svg class="ic"><use href="#i-download"/></svg>Export</button>
+    </div>
+    <div class="filters m">
+      <label class="pill-select">Type <select id="priceType"></select></label>
+      <label class="pill-select">Sort <select id="priceSort">
+        <option value="type">By type</option>
+        <option value="name">Name A–Z</option>
+        <option value="price-asc">Price: low to high</option>
+        <option value="price-desc">Price: high to low</option>
+      </select></label>
+    </div>
+    <p id="pricesNote" class="hint small m">Only prices are shown, so you can hand this to a customer.</p>
+    <div id="priceList"></div>
   </section>
 
   <!-- PROFITS: what things cost you vs what you sell them for -->
@@ -450,6 +473,30 @@ Blue razz ice - 2.5k - 10</pre>
       <span class="grow"></span>
       <button type="button" class="btn" data-action="closeDialog">Cancel</button>
       <button type="submit" class="btn primary" id="importBtn">Add to Stock</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- EXPORT STOCK -->
+<dialog id="exportDialog" class="sheet">
+  <form id="exportForm" method="dialog" novalidate>
+    <div class="grab" aria-hidden="true"></div>
+    <h2>Export stock</h2>
+    <p class="muted small">Pick what to export and how. Spreadsheet files open in Excel or Numbers; plain text is easy to read or paste anywhere.</p>
+    <label class="field">What to export <select name="scope" id="exportScope"></select></label>
+    <div class="group">
+      <span class="group-label">Format</span>
+      <div class="seg" role="radiogroup" aria-label="Format">
+        <label><input type="radio" name="format" value="csv" checked><span>Spreadsheet (CSV)</span></label>
+        <label><input type="radio" name="format" value="txt"><span>Plain text</span></label>
+      </div>
+    </div>
+    <p id="exportHint" class="hint small"></p>
+    <p id="exportMsg" class="msg" role="alert"></p>
+    <div class="actions">
+      <span class="grow"></span>
+      <button type="button" class="btn" data-action="closeDialog">Cancel</button>
+      <button type="submit" class="btn primary" id="exportBtn">Export</button>
     </div>
   </form>
 </dialog>
